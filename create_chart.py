@@ -621,55 +621,58 @@ except Exception as e:
     print("Hinweis Solar Flares:", e)
 
 # ==============================================================================
-# DIAGRAMM 6: MUF(3000) & foF2 Verlauf über Juliusruh & Dourbes (Eigene Historie)
+# DIAGRAMM 6: MUF(3000) & foF2 Verlauf über Juliusruh (Direktabruf 24h via GIRO)
 # ==============================================================================
 import urllib.request
+import urllib.parse
+from datetime import timezone, timedelta
 
 juliusruh_card_html = ""
 try:
-    # 1. Bisherige lokale Verlaufsdatei einlesen (wurde per curl aus gh-pages geladen)
-    df_verlauf = pd.read_csv("ionosonden_verlauf.csv")
+    jetzt_utc = datetime.now(timezone.utc)
+    vor_24h_utc = jetzt_utc - timedelta(hours=24)
 
-    # 2. Aktuelle Messwerte aus ionosonden.json anhängen
-    neue_eintraege = []
-    with open("ionosonden.json", "r", encoding="utf-8") as f:
-        sonden_daten = json.load(f)
+    # Zeitstempel sauber URL-kodieren (Doppelpunkte als %3A, Leerzeichen als %20)
+    from_str = urllib.parse.quote(vor_24h_utc.strftime("%Y/%m/%d %H:%M:%S"))
+    to_str = urllib.parse.quote(jetzt_utc.strftime("%Y/%m/%d %H:%M:%S"))
 
-    for eintrag in sonden_daten:
-        code = eintrag.get("station", {}).get("code", "")
-        if code in ("JR055", "DB049"):
-            t_str = eintrag.get("time")
-            mufd = eintrag.get("mufd")
-            fof2 = eintrag.get("fof2")
-            if t_str and mufd is not None and fof2 is not None:
-                neue_eintraege.append({
-                    "time": t_str,
-                    "station": code,
-                    "muf": float(mufd),
-                    "fof2": float(fof2)
-                })
+    giro_basis = "https://uml.edu" + "/common/DIDBGetValues"
+    url_giro = (
+        f"{giro_basis}?ursiCode=JR055&charName=foF2,MUFD&DMUF=3000"
+        f"&fromDate={from_str}&toDate={to_str}"
+    )
 
-    if neue_eintraege:
-        df_verlauf = pd.concat([df_verlauf, pd.DataFrame(neue_eintraege)], ignore_index=True)
+    req_jr = urllib.request.Request(url_giro, headers={"User-Agent": "Mozilla/5.0"})
+    jr_rows = []
+    with urllib.request.urlopen(req_jr, timeout=25) as resp_jr:
+        for raw_line in resp_jr.read().decode("latin1").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            teile = line.split()
+            # Spalten: 0=Time(ISO), 1=CS, 2=foF2, 3=QD, 4=MUFD, 5=QD
+            if len(teile) >= 5 and "T" in teile.copy().pop(0):
+                t_str = teile.pop(0)
+                _ = teile.pop(0)       # CS (Confidence Score)
+                fof2_str = teile.pop(0)
+                _ = teile.pop(0)       # QD
+                muf_str = teile.pop(0)
+                try:
+                    fof2_val = float(fof2_str)
+                    muf_val = float(muf_str)
+                    if 1.0 <= fof2_val <= 16.0 and 2.0 <= muf_val <= 50.0:
+                        jr_rows.append({"time": t_str, "fof2": fof2_val, "muf": muf_val})
+                except ValueError:
+                    pass
 
-    df_verlauf["time_dt"] = pd.to_datetime(df_verlauf["time"], errors="coerce", utc=True).dt.tz_convert("Europe/Berlin").dt.tz_localize(None)
-    df_verlauf["muf"] = pd.to_numeric(df_verlauf["muf"], errors="coerce")
-    df_verlauf["fof2"] = pd.to_numeric(df_verlauf["fof2"], errors="coerce")
-    df_verlauf = df_verlauf.dropna(subset=["time_dt", "muf", "fof2"]).drop_duplicates(subset=["time", "station"]).sort_values("time_dt")
+    print(f"Juliusruh GIRO-Abruf: {len(jr_rows)} Messpunkte der letzten 24h geladen.")
+    df_jr_24 = pd.DataFrame(jr_rows)
+    if len(df_jr_24) >= 2:
+        df_jr_24["time"] = pd.to_datetime(df_jr_24["time"], errors="coerce", utc=True).dt.tz_convert("Europe/Berlin").dt.tz_localize(None)
+        df_jr_24 = df_jr_24.dropna(subset=["time", "muf", "fof2"]).sort_values("time").reset_index(drop=True)
 
-    # Nur die letzten 7 Tage speichern, damit die Datei klein bleibt
-    grenze_7d = df_verlauf["time_dt"].max() - pd.Timedelta(days=7)
-    df_verlauf = df_verlauf[df_verlauf["time_dt"] >= grenze_7d]
-    df_verlauf[["time", "station", "muf", "fof2"]].to_csv("ionosonden_verlauf.csv", index=False)
-
-    # 3. Diagramm für Juliusruh (JR055) der letzten 24 Stunden zeichnen
-    df_jr = df_verlauf[df_verlauf["station"] == "JR055"].copy()
-    if not df_jr.empty:
-        max_t = df_jr["time_dt"].max()
-        df_jr = df_jr[df_jr["time_dt"] >= (max_t - pd.Timedelta(hours=24))].copy()
-
-    if len(df_jr) >= 2:
-        fig6, ax6 = plt.subplots(figsize=(12, 5.0), dpi=150)
+        max_t = df_jr_24["time"].max()
+        fig6, ax6 = plt.subplots(figsize=(12, 5.2), dpi=150)
 
         af_baender = [
             (28.0, "10m (28 MHz)", "#d62728"),
@@ -680,25 +683,39 @@ try:
             (10.1, "30m (10,1 MHz)", "#17becf"),
             (7.0,  "40m (7 MHz)", "#7f7f7f"),
         ]
-        y_obergrenze = max(32.0, df_jr["muf"].max() + 3.0)
+        y_obergrenze = max(32.0, df_jr_24["muf"].max() + 3.0)
         for freq, label, col in af_baender:
             if freq <= y_obergrenze:
                 ax6.axhline(freq, color=col, linestyle=":", linewidth=1.0, alpha=0.75)
-                ax6.text(df_jr["time_dt"].min(), freq + 0.3, f" {label}", color=col, fontsize=8, fontweight="bold")
+                ax6.text(df_jr_24["time"].min(), freq + 0.3, f" {label}", color=col, fontsize=8, fontweight="bold")
 
-        ax6.plot(df_jr["time_dt"], df_jr["muf"], marker="o", markersize=4.5, linewidth=2.2, color="#1f4e78", label="MUF(3000)F₂ [MHz] (3.000 km Sprung)")
-        ax6.plot(df_jr["time_dt"], df_jr["fof2"], marker="s", markersize=4.0, linewidth=1.6, color="#5b9bd5", linestyle="--", label="f₀F₂ [MHz] (Steilstrahlung / NVIS)")
+        ax6.plot(df_jr_24["time"], df_jr_24["muf"], marker="o", markersize=3.5, linewidth=2.2, color="#1f4e78", label="MUF(3000)F₂ [MHz] (3.000 km Sprung)")
+        ax6.plot(df_jr_24["time"], df_jr_24["fof2"], marker="s", markersize=3.0, linewidth=1.6, color="#5b9bd5", linestyle="--", label="f₀F₂ [MHz] (Steilstrahlung / NVIS)")
+
+        idx_muf_max = df_jr_24["muf"].idxmax()
+        t_muf_max = df_jr_24.loc[idx_muf_max, "time"]
+        v_muf_max = float(df_jr_24.loc[idx_muf_max, "muf"])
+
+        ax6.scatter(t_muf_max, v_muf_max, color="#d62728", zorder=5, s=40)
+        ax6.annotate(
+            f"Max MUF: {v_muf_max:.1f} MHz\n({t_muf_max.strftime('%H:%M')} Uhr)",
+            xy=(t_muf_max, v_muf_max),
+            xytext=(12, -12), textcoords="offset points",
+            fontsize=8.5, fontweight="bold", color="#8b0000",
+            bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#d62728", alpha=0.9),
+            arrowprops=dict(arrowstyle="->", color="#d62728", lw=0.8)
+        )
 
         ax6.set_ylim(2, y_obergrenze)
         ax6.set_title(
-            f"Ionosonde Juliusruh (Rügen) – MUF(3000) & f₀F₂ Verlauf der letzten 24h (Stand: {max_t.strftime('%d.%m.%Y %H:%M')} Uhr)",
+            f"Ionosonde Juliusruh (Rügen) – MUF(3000) & f₀F₂ Verlauf (Letzte 24h bis {max_t.strftime('%d.%m.%Y %H:%M')} Uhr)",
             fontsize=12, fontweight="bold", pad=12
         )
         ax6.set_ylabel("Frequenz [MHz]", fontsize=10)
         ax6.set_xlabel("Ortszeit (MEZ / MESZ)", fontsize=10)
         ax6.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
         ax6.xaxis.set_major_locator(mdates.HourLocator(interval=2))
-        plt.xticks(rotation=30)
+        plt.xticks(rotation=35)
         ax6.grid(True, linestyle="--", alpha=0.35)
         ax6.spines["top"].set_visible(False)
         ax6.spines["right"].set_visible(False)
@@ -706,19 +723,17 @@ try:
 
         fig6.text(
             0.01, 0.01,
-            "Quelle: Ionosonde Juliusruh (JR055 / IAP Kühlungsborn) via KC2G – Eigene Verlaufsaufzeichnung (24h)",
+            "Quelle: Ionosonde Juliusruh (JR055 / IAP Kühlungsborn) via Lowell GIRO DIDBase",
             fontsize=8, color="#555555"
         )
 
         plt.tight_layout(rect=[0, 0.03, 1, 1])
         plt.savefig("juliusruh_muf_24h.png")
         plt.close(fig6)
-        juliusruh_card_html = '<div class="card"><img src="juliusruh_muf_24h.png" alt="MUF(3000) und foF2 Verlauf über Juliusruh (24h)"></div>'
-        print(f"Juliusruh-24h-Verlaufsdiagramm aktualisiert ({len(df_jr)} Messpunkte).")
-    else:
-        print("Erster Messpunkt für Juliusruh gespeichert – ab dem 2. Lauf erscheint das Verlaufsdiagramm.")
+        juliusruh_card_html = '<div class="card"><img src="juliusruh_muf_24h.png" alt="MUF(3000) und foF2 Verlauf über Juliusruh (letzte 24 Stunden)"></div>'
+        print("Juliusruh 24h-MUF-Diagramm erfolgreich erstellt!")
 except Exception as e:
-    print("Hinweis Juliusruh-Verlauf:", e)
+    print("Hinweis Juliusruh GIRO-Abruf:", e)
 
 # ==============================================================================
 # 4. INDEX.HTML MIT ZEITSTEMPEL, TAGESWERTEN & TAG/NACHT-PROGNOSE GENERIEREN
