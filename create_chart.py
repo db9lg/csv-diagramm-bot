@@ -820,6 +820,10 @@ html_inhalt = f"""<!DOCTYPE html>
   </div>
 
   <div class="card">
+    <img src="kp_index_30tage.png" alt="Planetarer Kp-Index der letzten 30 Tage (3-Stunden-Intervalle)">
+  </div>
+
+  <div class="card">
     <img src="solar_flares_7tage.png" alt="Solar Flares und GOES Röntgenfluss der letzten 7 Tage">
   </div>
 
