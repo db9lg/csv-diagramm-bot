@@ -14,7 +14,7 @@ jobs:
 
     steps:
       - name: Repository auschecken
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
 
       - name: CSV-Datei herunterladen
         run: |
@@ -25,7 +25,7 @@ jobs:
           git fetch origin gh-pages && git checkout origin/gh-pages -- ionosonden_verlauf.csv || echo "time,station,muf,fof2" > ionosonden_verlauf.csv
           
       - name: Python einrichten
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
