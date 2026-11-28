@@ -635,16 +635,6 @@ try:
 except Exception as e:
     print("Hinweis Juliusruh-Verlauf:", e)
 
-        plt.tight_layout(rect=[0, 0.03, 1, 1])
-        plt.savefig("juliusruh_muf_24h.png")
-        plt.close(fig6)
-        juliusruh_card_html = '<div class="card"><img src="juliusruh_muf_24h.png" alt="MUF(3000) und foF2 Verlauf über Juliusruh"></div>'
-        print(f"Juliusruh-Verlaufsdiagramm aktualisiert ({len(df_jr)} Messpunkte).")
-    else:
-        print("Erster Messpunkt für Juliusruh gespeichert – ab dem 2. Lauf erscheint das Verlaufsdiagramm.")
-except Exception as e:
-    print("Hinweis Juliusruh-Verlauf:", e)
-
 # ==============================================================================
 # 4. INDEX.HTML MIT ZEITSTEMPEL, TAGESWERTEN & TAG/NACHT-PROGNOSE GENERIEREN
 # ==============================================================================
