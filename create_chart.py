@@ -636,7 +636,7 @@ try:
     from_str = urllib.parse.quote(vor_24h_utc.strftime("%Y/%m/%d %H:%M:%S"))
     to_str = urllib.parse.quote(jetzt_utc.strftime("%Y/%m/%d %H:%M:%S"))
 
-    giro_basis = "https://uml.edu" + "/common/DIDBGetValues"
+    giro_basis = "https://lgdc.uml.edu" + "/common/DIDBGetValues"
     url_giro = (
         f"{giro_basis}?ursiCode=JR055&charName=foF2,MUFD&DMUF=3000"
         f"&fromDate={from_str}&toDate={to_str}"
