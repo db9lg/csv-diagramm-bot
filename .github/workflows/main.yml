@@ -23,6 +23,7 @@ jobs:
           curl -fSL "https://kp.gfz.de/app/files/Kp_ap_Ap_SN_F107_since_1932.txt" -o gfz_since_1932.txt
           curl -fSL "https://prop.kc2g.com/api/stations.json" -o ionosonden.json
           curl -fSL "https://services.swpc.noaa.gov""/json/goes/primary/xrays-7-day.json" -o xrays_7d.json
+          curl -fSL "https://githubusercontent.com""/db9lg/csv-diagramm-bot/gh-pages/ionosonden_verlauf.csv" -o ionosonden_verlauf.csv || echo "time,station,muf,fof2" > ionosonden_verlauf.csv
           
       - name: Python einrichten
         uses: actions/setup-python@v5
