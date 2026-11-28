@@ -537,13 +537,8 @@ import urllib.request
 
 juliusruh_card_html = ""
 try:
-    # 1. Bisherige Verlaufsdatei von GitHub Pages laden (falls schon vorhanden)
-    verlauf_url = "https://github.io""/csv-diagramm-bot/ionosonden_verlauf.csv"
-    df_verlauf = pd.DataFrame(columns=["time", "station", "muf", "fof2"])
-    try:
-        df_verlauf = pd.read_csv(verlauf_url)
-    except Exception:
-        pass
+    # 1. Bisherige lokale Verlaufsdatei einlesen (wurde per curl aus gh-pages geladen)
+    df_verlauf = pd.read_csv("ionosonden_verlauf.csv")
 
     # 2. Aktuelle Messwerte aus ionosonden.json anhängen
     neue_eintraege = []
