@@ -423,6 +423,96 @@ for band_name, (st_tag, bg_tag, txt_tag), (st_nacht, bg_nacht, txt_nacht) in bae
       </div>
     </div>
     """
+
+# ==============================================================================
+# DIAGRAMM 4b: Planetarer Kp-Index der letzten 30 Tage (3-Stunden-Auflösung)
+# ==============================================================================
+kp_3h_rows = []
+with open("gfz_since_1932.txt", "r", encoding="latin1") as f_kp:
+    for raw_line in f_kp:
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        teile = line.split()
+        # Spalten GFZ: 0=YYYY, 1=MM, 2=DD, ..., 7..14 = die acht 3h-Kp-Werte (00, 03, 06, 09, 12, 15, 18, 21 UTC)
+        if len(teile) >= 15:
+            y_str = teile.pop(0)
+            m_str = teile.pop(0)
+            d_str = teile.pop(0)
+            if y_str.isdigit() and int(y_str) >= 2026:
+                for _ in range(4):
+                    teile.pop(0)
+                for idx_3h in range(8):
+                    kp_str = teile.pop(0)
+                    try:
+                        kp_val = float(kp_str)
+                        if kp_val >= 0:
+                            stunde_str = str(idx_3h * 3).zfill(2)
+                            kp_3h_rows.append({
+                                "time": f"{y_str}-{m_str.zfill(2)}-{d_str.zfill(2)} {stunde_str}:00",
+                                "kp": kp_val
+                            })
+                    except ValueError:
+                        pass
+
+df_kp = pd.DataFrame(kp_3h_rows)
+if not df_kp.empty:
+    df_kp["time"] = pd.to_datetime(df_kp["time"], errors="coerce")
+    df_kp = df_kp.dropna(subset=["time", "kp"]).sort_values("time").reset_index(drop=True)
+
+    max_kp_t = df_kp["time"].max()
+    df_kp_30 = df_kp[df_kp["time"] >= (max_kp_t - pd.Timedelta(days=30))].copy()
+
+    aktueller_kp = float(df_kp_30["kp"].tail(1).mean())
+    max_kp_30 = float(df_kp_30["kp"].max())
+
+    def kp_farbe(val):
+        if val >= 7.0:
+            return "#800026"   # G3-G5 Starker Sturm (Dunkelrot)
+        elif val >= 5.0:
+            return "#d62728"   # G1-G2 Sturm (Rot)
+        elif val >= 4.0:
+            return "#ff9800"   # Aktiv / Unruhig (Orange)
+        else:
+            return "#2ca02c"   # Ruhig (Grün)
+
+    kp_colors = [kp_farbe(v) for v in df_kp_30["kp"]]
+
+    fig_kp, ax_kp = plt.subplots(figsize=(12, 4.8), dpi=150)
+    # Balkenbreite 0.11 Tage (~2,6 Stunden), damit 3h-Intervalle sauber nebeneinander stehen
+    ax_kp.bar(df_kp_30["time"], df_kp_30["kp"], color=kp_colors, width=0.11, align="edge")
+
+    ax_kp.axhline(4.0, color="#ff9800", linestyle="--", linewidth=1.0, label="Aktiv / Unruhig (Kp 4)")
+    ax_kp.axhline(5.0, color="#d62728", linestyle="--", linewidth=1.0, label="Geomagnetischer Sturm G1 (Kp ≥ 5)")
+    ax_kp.axhline(7.0, color="#800026", linestyle=":", linewidth=1.0, label="Starker Sturm G3 (Kp ≥ 7)")
+
+    ax_kp.set_ylim(0, 9.5)
+    ax_kp.set_yticks(range(0, 10))
+    ax_kp.set_title(
+        f"Planetarer Kp-Index (3-Stunden-Intervalle) – Letzte 30 Tage bis {max_kp_t.strftime('%d.%m.%Y %H:%M')} UTC",
+        fontsize=12, fontweight="bold", pad=12
+    )
+    ax_kp.set_ylabel("Kp-Index [0 – 9]", fontsize=10)
+    ax_kp.set_xlabel("Datum (UTC)", fontsize=10)
+    ax_kp.xaxis.set_major_formatter(mdates.DateFormatter("%d.%m."))
+    ax_kp.xaxis.set_major_locator(mdates.DayLocator(interval=2))
+    plt.xticks(rotation=35)
+    ax_kp.grid(axis="y", linestyle="--", alpha=0.35)
+    ax_kp.spines["top"].set_visible(False)
+    ax_kp.spines["right"].set_visible(False)
+    ax_kp.legend(loc="upper right", fontsize=8.5, framealpha=0.9)
+
+    fig_kp.text(
+        0.01, 0.01,
+        f"Quelle: GFZ Helmholtz-Zentrum Potsdam (Planetarer Kp-Index) | Aktuell: Kp {aktueller_kp:.1f} | 30d-Max: Kp {max_kp_30:.1f}",
+        fontsize=8, color="#555555"
+    )
+
+    plt.tight_layout(rect=[0, 0.03, 1, 1])
+    plt.savefig("kp_index_30tage.png")
+    plt.close(fig_kp)
+    print(f"Planetarer Kp-Index (30 Tage) erstellt (Aktuell: Kp {aktueller_kp:.1f}).")
+
 # ==============================================================================
 # DIAGRAMM 5: Solar Flares / GOES Röntgenfluss der letzten 7 Tage
 # ==============================================================================
@@ -727,6 +817,10 @@ html_inhalt = f"""<!DOCTYPE html>
 
   <div class="card">
     <img src="weltraumwetter_30tage.png" alt="Sonnenfleckenzahl und Geomagnetischer Ap-Index der letzten 30 Tage">
+  </div>
+
+  <div class="card">
+    <img src="kp_index_30tage.png" alt="Planetarer Kp-Index der letzten 30 Tage (3-Stunden-Intervalle)">
   </div>
 
   <div class="card">
