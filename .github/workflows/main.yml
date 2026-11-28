@@ -2,7 +2,7 @@ name: Täglichen CSV-Download und Diagramm ausführen
 
 on:
   schedule:
-    - cron: '17/47 * * * *'
+    - cron: '17,47 * * * *'
   workflow_dispatch:
       
 permissions:
