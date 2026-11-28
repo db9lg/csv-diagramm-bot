@@ -577,10 +577,13 @@ try:
     df_verlauf = df_verlauf[df_verlauf["time_dt"] >= grenze_7d]
     df_verlauf[["time", "station", "muf", "fof2"]].to_csv("ionosonden_verlauf.csv", index=False)
 
-    # 3. Diagramm für Juliusruh (JR055) zeichnen, sobald mindestens 2 Messpunkte vorliegen
+    # 3. Diagramm für Juliusruh (JR055) der letzten 24 Stunden zeichnen
     df_jr = df_verlauf[df_verlauf["station"] == "JR055"].copy()
-    if len(df_jr) >= 2:
+    if not df_jr.empty:
         max_t = df_jr["time_dt"].max()
+        df_jr = df_jr[df_jr["time_dt"] >= (max_t - pd.Timedelta(hours=24))].copy()
+
+    if len(df_jr) >= 2:
         fig6, ax6 = plt.subplots(figsize=(12, 5.0), dpi=150)
 
         af_baender = [
@@ -603,12 +606,13 @@ try:
 
         ax6.set_ylim(2, y_obergrenze)
         ax6.set_title(
-            f"Ionosonde Juliusruh (Rügen) – MUF(3000) & f₀F₂ Verlauf (Stand: {max_t.strftime('%d.%m.%Y %H:%M')} Uhr)",
+            f"Ionosonde Juliusruh (Rügen) – MUF(3000) & f₀F₂ Verlauf der letzten 24h (Stand: {max_t.strftime('%d.%m.%Y %H:%M')} Uhr)",
             fontsize=12, fontweight="bold", pad=12
         )
         ax6.set_ylabel("Frequenz [MHz]", fontsize=10)
         ax6.set_xlabel("Ortszeit (MEZ / MESZ)", fontsize=10)
-        ax6.xaxis.set_major_formatter(mdates.DateFormatter("%d.%m. %H:%M"))
+        ax6.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
+        ax6.xaxis.set_major_locator(mdates.HourLocator(interval=2))
         plt.xticks(rotation=30)
         ax6.grid(True, linestyle="--", alpha=0.35)
         ax6.spines["top"].set_visible(False)
@@ -617,9 +621,19 @@ try:
 
         fig6.text(
             0.01, 0.01,
-            "Quelle: Ionosonde Juliusruh (JR055 / IAP Kühlungsborn) via KC2G – Eigene Verlaufsaufzeichnung",
+            "Quelle: Ionosonde Juliusruh (JR055 / IAP Kühlungsborn) via KC2G – Eigene Verlaufsaufzeichnung (24h)",
             fontsize=8, color="#555555"
         )
+
+        plt.tight_layout(rect=[0, 0.03, 1, 1])
+        plt.savefig("juliusruh_muf_24h.png")
+        plt.close(fig6)
+        juliusruh_card_html = '<div class="card"><img src="juliusruh_muf_24h.png" alt="MUF(3000) und foF2 Verlauf über Juliusruh (24h)"></div>'
+        print(f"Juliusruh-24h-Verlaufsdiagramm aktualisiert ({len(df_jr)} Messpunkte).")
+    else:
+        print("Erster Messpunkt für Juliusruh gespeichert – ab dem 2. Lauf erscheint das Verlaufsdiagramm.")
+except Exception as e:
+    print("Hinweis Juliusruh-Verlauf:", e)
 
         plt.tight_layout(rect=[0, 0.03, 1, 1])
         plt.savefig("juliusruh_muf_24h.png")
