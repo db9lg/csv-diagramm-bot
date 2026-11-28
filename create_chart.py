@@ -531,6 +531,117 @@ except Exception as e:
     print("Hinweis Solar Flares:", e)
 
 # ==============================================================================
+# DIAGRAMM 6: MUF(3000) & foF2 Verlauf über Juliusruh (Letzte 24h via GIRO)
+# ==============================================================================
+import urllib.request
+from datetime import timezone, timedelta
+
+juliusruh_card_html = ""
+try:
+    jetzt_utc = datetime.now(timezone.utc)
+    vor_24h_utc = jetzt_utc - timedelta(hours=24)
+
+    from_str = vor_24h_utc.strftime("%Y/%m/%d%%20%H:%M:%S")
+    to_str = jetzt_utc.strftime("%Y/%m/%d%%20%H:%M:%S")
+
+    url_giro = (
+        "https://uml.edu?"
+        "ursiCode=JR055&charName=foF2,MUFD&DMUF=3000"
+        f"&fromDate={from_str}&toDate={to_str}"
+    )
+
+    req_jr = urllib.request.Request(url_giro, headers={"User-Agent": "Mozilla/5.0"})
+    jr_rows = []
+    with urllib.request.urlopen(req_jr, timeout=25) as resp_jr:
+        for raw_line in resp_jr.read().decode("latin1").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            teile = line.split()
+            if len(teile) >= 5 and "T" in teile.copy().pop(0):
+                t_str = teile.pop(0)
+                _ = teile.pop(0)       # CS (Confidence Score)
+                fof2_str = teile.pop(0)
+                _ = teile.pop(0)       # QD
+                muf_str = teile.pop(0)
+                try:
+                    fof2_val = float(fof2_str)
+                    muf_val = float(muf_str)
+                    if 1.0 < fof2_val < 25.0 and 2.0 < muf_val < 60.0:
+                        jr_rows.append({"time": t_str, "fof2": fof2_val, "muf": muf_val})
+                except ValueError:
+                    pass
+
+    df_jr_24 = pd.DataFrame(jr_rows)
+    if not df_jr_24.empty:
+        df_jr_24["time"] = pd.to_datetime(df_jr_24["time"], errors="coerce", utc=True).dt.tz_convert("Europe/Berlin").dt.tz_localize(None)
+        df_jr_24 = df_jr_24.dropna(subset=["time", "muf", "fof2"]).sort_values("time").reset_index(drop=True)
+
+        max_t = df_jr_24["time"].max()
+        fig6, ax6 = plt.subplots(figsize=(12, 5.2), dpi=150)
+
+        af_baender = [
+            (28.0, "10m (28 MHz)", "#d62728"),
+            (24.9, "12m (24,9 MHz)", "#e377c2"),
+            (21.0, "15m (21 MHz)", "#ff7f0e"),
+            (18.1, "17m (18,1 MHz)", "#bcbd22"),
+            (14.0, "20m (14 MHz)", "#2ca02c"),
+            (10.1, "30m (10,1 MHz)", "#17becf"),
+            (7.0,  "40m (7 MHz)", "#7f7f7f"),
+        ]
+        y_obergrenze = max(32.0, df_jr_24["muf"].max() + 3.0)
+        for freq, label, col in af_baender:
+            if freq <= y_obergrenze:
+                ax6.axhline(freq, color=col, linestyle=":", linewidth=1.0, alpha=0.75)
+                ax6.text(df_jr_24["time"].min(), freq + 0.3, f" {label}", color=col, fontsize=8, fontweight="bold")
+
+        ax6.plot(df_jr_24["time"], df_jr_24["muf"], marker="o", markersize=3.5, linewidth=2.2, color="#1f4e78", label="MUF(3000)F₂ [MHz] (3.000 km Sprung)")
+        ax6.plot(df_jr_24["time"], df_jr_24["fof2"], marker="s", markersize=3.0, linewidth=1.6, color="#5b9bd5", linestyle="--", label="f₀F₂ [MHz] (Steilstrahlung / NVIS)")
+
+        idx_muf_max = df_jr_24["muf"].idxmax()
+        t_muf_max = df_jr_24.loc[idx_muf_max, "time"]
+        v_muf_max = float(df_jr_24.loc[idx_muf_max, "muf"])
+
+        ax6.scatter(t_muf_max, v_muf_max, color="#d62728", zorder=5, s=40)
+        ax6.annotate(
+            f"Max MUF: {v_muf_max:.1f} MHz\n({t_muf_max.strftime('%H:%M')} Uhr)",
+            xy=(t_muf_max, v_muf_max),
+            xytext=(12, -12), textcoords="offset points",
+            fontsize=8.5, fontweight="bold", color="#8b0000",
+            bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#d62728", alpha=0.9),
+            arrowprops=dict(arrowstyle="->", color="#d62728", lw=0.8)
+        )
+
+        ax6.set_ylim(2, y_obergrenze)
+        ax6.set_title(
+            f"Ionosonde Juliusruh (Rügen) – MUF(3000) & f₀F₂ Verlauf (Letzte 24h bis {max_t.strftime('%d.%m.%Y %H:%M')} Uhr)",
+            fontsize=12, fontweight="bold", pad=12
+        )
+        ax6.set_ylabel("Frequenz [MHz]", fontsize=10)
+        ax6.set_xlabel("Ortszeit (MEZ / MESZ)", fontsize=10)
+        ax6.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
+        ax6.xaxis.set_major_locator(mdates.HourLocator(interval=2))
+        plt.xticks(rotation=35)
+        ax6.grid(True, linestyle="--", alpha=0.35)
+        ax6.spines["top"].set_visible(False)
+        ax6.spines["right"].set_visible(False)
+        ax6.legend(loc="upper left", fontsize=8.5, framealpha=0.9)
+
+        fig6.text(
+            0.01, 0.01,
+            "Quelle: Ionosonde Juliusruh (JR055 / IAP Kühlungsborn) via Lowell GIRO DIDBase",
+            fontsize=8, color="#555555"
+        )
+
+        plt.tight_layout(rect=[0, 0.03, 1, 1])
+        plt.savefig("juliusruh_muf_24h.png")
+        plt.close(fig6)
+        juliusruh_card_html = '<div class="card"><img src="juliusruh_muf_24h.png" alt="MUF(3000) und foF2 Verlauf über Juliusruh (letzte 24 Stunden)"></div>'
+        print(f"Juliusruh 24h-MUF-Diagramm erstellt ({len(df_jr_24)} Messpunkte).")
+except Exception as e:
+    print("Hinweis Juliusruh 24h-Diagramm:", e)
+
+# ==============================================================================
 # 4. INDEX.HTML MIT ZEITSTEMPEL, TAGESWERTEN & TAG/NACHT-PROGNOSE GENERIEREN
 # ==============================================================================
 jetzt_de = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M Uhr (%Z)")
@@ -612,11 +723,14 @@ html_inhalt = f"""<!DOCTYPE html>
     <div class="status-item"><strong>Sonnenflecken (SN):</strong> {aktueller_sn}</div>
     <div class="status-item"><strong>Ap-Index:</strong> {aktueller_ap}</div>
     {ionosonden_html}
+    {flare_status_html}
   </div>
 
   <div class="band-grid">
     {band_karten_html}
   </div>
+
+  {juliusruh_card_html}
 
   <div class="card">
     <img src="sfu_30tage.png" alt="Solar Flux F10.7 der letzten 30 Tage">
