@@ -3,9 +3,9 @@ name: Täglichen CSV-Download und Diagramm ausführen
 on:
   schedule:
     # Läuft täglich um 11:00 Uhr UTC (12:00 Uhr MEZ / 13:00 Uhr MESZ)
-      - cron: '0 6,9,11,14,17,20 * * *'
-  workflow_dispatch:
-
+      - cron: '*/30 * * * *'
+    workflow_dispatch:
+      
 permissions:
   contents: write
 
