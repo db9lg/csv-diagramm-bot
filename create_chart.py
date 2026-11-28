@@ -723,11 +723,14 @@ html_inhalt = f"""<!DOCTYPE html>
     <div class="status-item"><strong>Sonnenflecken (SN):</strong> {aktueller_sn}</div>
     <div class="status-item"><strong>Ap-Index:</strong> {aktueller_ap}</div>
     {ionosonden_html}
+    {flare_status_html}
   </div>
 
   <div class="band-grid">
     {band_karten_html}
   </div>
+
+  {juliusruh_card_html}
 
   <div class="card">
     <img src="sfu_30tage.png" alt="Solar Flux F10.7 der letzten 30 Tage">
