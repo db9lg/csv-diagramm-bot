@@ -720,6 +720,54 @@ except Exception as e:
     print("Hinweis Sonnenwind:", e)
 
 # DIAGRAMM 6: MUF(3000) & foF2 Verlauf über Juliusruh (Eigene 24h-Historie)
+from datetime import timedelta
+
+def _berechne_sonnenzeiten_juliusruh(datum_tag, lat=54.63, lon=13.38):
+    """Liefert (sunrise_dt, solar_noon_dt, sunset_dt) als naive datetimes in Europe/Berlin."""
+    n = datum_tag.timetuple().tm_yday
+    offset_h = datum_tag.replace(tzinfo=ZoneInfo("Europe/Berlin")).utcoffset().total_seconds() / 3600.0
+
+    gamma = (2.0 * np.pi / 365.0) * (n - 1)
+    eqtime = 229.18 * (
+        0.000075
+        + 0.001868 * np.cos(gamma)
+        - 0.032077 * np.sin(gamma)
+        - 0.014615 * np.cos(2 * gamma)
+        - 0.040849 * np.sin(2 * gamma)
+    )
+    decl = (
+        0.006918
+        - 0.399912 * np.cos(gamma)
+        + 0.070257 * np.sin(gamma)
+        - 0.006758 * np.cos(2 * gamma)
+        + 0.000907 * np.sin(2 * gamma)
+        - 0.002697 * np.cos(3 * gamma)
+        + 0.001480 * np.sin(3 * gamma)
+    )
+
+    basis = datetime(datum_tag.year, datum_tag.month, datum_tag.day)
+    noon_min = (720.0 - 4.0 * lon - eqtime + offset_h * 60.0) % 1440.0
+    solar_noon_dt = basis + timedelta(minutes=float(noon_min))
+
+    lat_rad = np.radians(lat)
+    zenith_rad = np.radians(90.833)
+    cos_ha = (
+        np.cos(zenith_rad) / (np.cos(lat_rad) * np.cos(decl))
+        - np.tan(lat_rad) * np.tan(decl)
+    )
+
+    sunrise_dt = None
+    sunset_dt = None
+    if -1.0 <= cos_ha <= 1.0:
+        ha_deg = np.degrees(np.arccos(cos_ha))
+        sunrise_min = (720.0 - 4.0 * (lon + ha_deg) - eqtime + offset_h * 60.0) % 1440.0
+        sunset_min = (720.0 - 4.0 * (lon - ha_deg) - eqtime + offset_h * 60.0) % 1440.0
+        sunrise_dt = basis + timedelta(minutes=float(sunrise_min))
+        sunset_dt = basis + timedelta(minutes=float(sunset_min))
+
+    return sunrise_dt, solar_noon_dt, sunset_dt
+
+# DIAGRAMM 6: MUF(3000) & foF2 Verlauf über Juliusruh (Eigene 24h-Historie)
 juliusruh_card_html = ""
 
 try:
@@ -783,6 +831,60 @@ try:
 
         ax6.plot(df_jr["time_dt"], df_jr["muf"], marker="o", markersize=4.5, linewidth=2.2, color="#1f4e78", label="MUF(3000)F₂ [MHz] (3.000 km Sprung)")
         ax6.plot(df_jr["time_dt"], df_jr["fof2"], marker="s", markersize=4.0, linewidth=1.6, color="#5b9bd5", linestyle="--", label="f₀F₂ [MHz] (Steilstrahlung / NVIS)")
+
+        x_min, x_max = df_jr["time_dt"].min(), df_jr["time_dt"].max()
+        tage_im_fenster = sorted({dt.date() for dt in df_jr["time_dt"]})
+        lbl_tag = lbl_sr = lbl_noon = lbl_ss = False
+
+        for tag in tage_im_fenster:
+            sr_dt, noon_dt, ss_dt = _berechne_sonnenzeiten_juliusruh(tag)
+
+            if sr_dt is not None and ss_dt is not None:
+                span_start = max(sr_dt, x_min)
+                span_end = min(ss_dt, x_max)
+                if span_start < span_end:
+                    ax6.axvspan(
+                        span_start, span_end,
+                        color="#fff3cd", alpha=0.35, zorder=0,
+                        label="Tageslicht (SR–SS)" if not lbl_tag else None
+                    )
+                    lbl_tag = True
+
+            if sr_dt is not None and x_min <= sr_dt <= x_max:
+                ax6.axvline(
+                    sr_dt, color="#e67e22", linestyle="--", linewidth=1.3, alpha=0.9,
+                    label="Sonnenaufgang (Juliusruh)" if not lbl_sr else None
+                )
+                ax6.text(
+                    sr_dt, y_obergrenze * 0.95, f" SR {sr_dt.strftime('%H:%M')}",
+                    color="#b85d00", fontsize=8, fontweight="bold", va="top", ha="left",
+                    bbox=dict(boxstyle="round,pad=0.2", fc="#fff8e7", ec="#e67e22", alpha=0.9)
+                )
+                lbl_sr = True
+
+            if noon_dt is not None and x_min <= noon_dt <= x_max:
+                ax6.axvline(
+                    noon_dt, color="#d4ac0d", linestyle="-.", linewidth=1.3, alpha=0.9,
+                    label="High Noon (Kulmination)" if not lbl_noon else None
+                )
+                ax6.text(
+                    noon_dt, y_obergrenze * 0.86, f" Noon {noon_dt.strftime('%H:%M')}",
+                    color="#7d6608", fontsize=8, fontweight="bold", va="top", ha="left",
+                    bbox=dict(boxstyle="round,pad=0.2", fc="#fef9e7", ec="#d4ac0d", alpha=0.9)
+                )
+                lbl_noon = True
+
+            if ss_dt is not None and x_min <= ss_dt <= x_max:
+                ax6.axvline(
+                    ss_dt, color="#6c3483", linestyle="--", linewidth=1.3, alpha=0.9,
+                    label="Sonnenuntergang (Juliusruh)" if not lbl_ss else None
+                )
+                ax6.text(
+                    ss_dt, y_obergrenze * 0.95, f" SS {ss_dt.strftime('%H:%M')}",
+                    color="#512e5f", fontsize=8, fontweight="bold", va="top", ha="left",
+                    bbox=dict(boxstyle="round,pad=0.2", fc="#f5eef8", ec="#6c3483", alpha=0.9)
+                )
+                lbl_ss = True
 
         ax6.set_ylim(2, y_obergrenze)
         ax6.set_title(
