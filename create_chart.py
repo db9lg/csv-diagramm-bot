@@ -837,7 +837,31 @@ try:
         max_t = df_jr["time_dt"].max()
         df_jr = df_jr[df_jr["time_dt"] >= (max_t - pd.Timedelta(hours=24))].copy()
 
-    print(f"Juliusruh-24h-Einträge: {len(df_jr)}")
+    # Effektive F2-Höhe [km] automatisch aus Ionosonden (JR055 bevorzugt, sonst Mitteleuropa, Fallback 300 km)
+    h_f2_km = 300.0
+    sonden_by_code = {
+        e.get("station", {}).get("code", ""): e
+        for e in sonden_daten
+        if isinstance(e, dict) and e.get("station", {}).get("code")
+    }
+    for kandidat_codes in (["JR055"], ["JR055", "PQ052", "DB049", "RL052"]):
+        f_vals, m_vals = [], []
+        for c in kandidat_codes:
+            st = sonden_by_code.get(c)
+            if st and st.get("fof2") is not None and st.get("mufd") is not None:
+                fv = float(st["fof2"])
+                mv = float(st["mufd"])
+                if 1.5 <= fv <= 16.0 and 3.0 <= mv <= 45.0:
+                    f_vals.append(fv)
+                    m_vals.append(mv)
+        if f_vals and m_vals:
+            f_ref = float(np.mean(f_vals))
+            m_ref = float(np.mean(m_vals))
+            m_fak = max(2.6, min(4.0, m_ref / f_ref))
+            h_f2_km = float(np.clip(1490.0 / m_fak - 176.0, 230.0, 390.0))
+            break
+
+    print(f"Juliusruh-24h-Einträge: {len(df_jr)} | Geschätzte F2-Höhe: {h_f2_km:.0f} km")
 
     if len(df_jr) >= 2:
         fig6, ax6 = plt.subplots(figsize=(12, 5.0), dpi=150)
@@ -862,13 +886,13 @@ try:
         x_min, x_max = df_jr["time_dt"].min(), df_jr["time_dt"].max()
         tage_im_fenster = sorted({dt.date() for dt in df_jr["time_dt"]})
         lbl_f2_licht = lbl_sr_f2 = lbl_ss_f2 = lbl_sr = lbl_noon = lbl_ss = False
+        h_label = f"~{h_f2_km:.0f} km"
 
         for tag in tage_im_fenster:
             sr_dt, noon_dt, ss_dt, sr_f2_dt, ss_f2_dt = _berechne_sonnenzeiten_juliusruh(
-                tag, hoehe_km=300.0
+                tag, hoehe_km=h_f2_km
             )
 
-            # Dezent hinterlegter Bereich der Sonnenbeleuchtung in ~300 km F2-Höhe
             if sr_f2_dt is not None and ss_f2_dt is not None:
                 f2_start = max(sr_f2_dt, x_min)
                 f2_end = min(ss_f2_dt, x_max)
@@ -876,14 +900,14 @@ try:
                     ax6.axvspan(
                         f2_start, f2_end,
                         color="#e3f2fd", alpha=0.45, zorder=0,
-                        label="Sonnenlicht in ~300 km F2-Höhe" if not lbl_f2_licht else None
+                        label=f"Sonnenlicht in {h_label} F2-Höhe" if not lbl_f2_licht else None
                     )
                     lbl_f2_licht = True
 
             if sr_f2_dt is not None and x_min <= sr_f2_dt <= x_max:
                 ax6.axvline(
                     sr_f2_dt, color="#0288d1", linestyle=":", linewidth=1.4, alpha=0.95,
-                    label="SR F2 (~300 km Höhe)" if not lbl_sr_f2 else None
+                    label=f"SR F2 ({h_label} Höhe)" if not lbl_sr_f2 else None
                 )
                 ax6.text(
                     sr_f2_dt, y_obergrenze * 0.96, f" SR F2 {sr_f2_dt.strftime('%H:%M')}",
@@ -931,7 +955,7 @@ try:
             if ss_f2_dt is not None and x_min <= ss_f2_dt <= x_max:
                 ax6.axvline(
                     ss_f2_dt, color="#0288d1", linestyle=":", linewidth=1.4, alpha=0.95,
-                    label="SS F2 (~300 km Höhe)" if not lbl_ss_f2 else None
+                    label=f"SS F2 ({h_label} Höhe)" if not lbl_ss_f2 else None
                 )
                 ax6.text(
                     ss_f2_dt, y_obergrenze * 0.84, f" SS F2 {ss_f2_dt.strftime('%H:%M')}",
@@ -957,7 +981,7 @@ try:
 
         fig6.text(
             0.01, 0.01,
-            "Quelle: Ionosonde Juliusruh (JR055 / IAP Kühlungsborn) via KC2G – Eigene Verlaufsaufzeichnung (24h)",
+            f"Quelle: Ionosonde Juliusruh (JR055 / IAP Kühlungsborn) via KC2G – Eigene Verlaufsaufzeichnung (24h) | F2-Höhe {h_label}",
             fontsize=8, color="#555555"
         )
 
@@ -965,7 +989,7 @@ try:
         plt.savefig("juliusruh_muf_24h.png")
         plt.close(fig6)
         juliusruh_card_html = '<div style="margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid #eef2f6;"><img src="juliusruh_muf_24h.png" alt="MUF(3000) und foF2 Verlauf über Juliusruh (24h)"></div>'
-
+        
 except Exception as e:
     import traceback
     print("Hinweis Juliusruh-Verlauf:", e)
