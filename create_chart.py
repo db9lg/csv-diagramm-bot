@@ -340,6 +340,65 @@ plt.savefig("k9la_zyklus_vergleich.png")
 plt.close(fig_k9la)
 print("K9LA-Zyklusvergleich erstellt.")
 
+# DIAGRAMM 3c: K9LA Option B – Sonnenzyklus 25 & Geomagnetische Störtage (Koronale Löcher)
+df_gfz_z25 = df_gfz[(df_gfz["date"] >= "2019-12-01") & (df_gfz["ap"] >= 0)].copy()
+df_gfz_z25["ym"] = df_gfz_z25["date"].dt.to_period("M")
+df_gfz_z25["ist_gestoert"] = df_gfz_z25["ap"] >= 15
+
+df_ap_monat = df_gfz_z25.groupby("ym", as_index=False)["ist_gestoert"].sum().rename(columns={"ist_gestoert": "gestoerte_tage"})
+df_z25_combo = pd.merge(df_z25, df_ap_monat, on="ym", how="left").sort_values("ym").reset_index(drop=True)
+df_z25_combo["datum_plot"] = df_z25_combo["ym"].dt.to_timestamp()
+
+fig_k9b, ax_s = plt.subplots(figsize=(12, 5.2), dpi=150)
+ax_g = ax_s.twinx()
+
+# Rechte Achse: Geomagnetisch gestörte Tage pro Monat (Ap >= 15)
+ax_g.bar(
+    df_z25_combo["datum_plot"], df_z25_combo["gestoerte_tage"],
+    width=22, color="#ff9800", alpha=0.45, label="Gestörte Tage/Monat (Ap ≥ 15 / Koronale Löcher)"
+)
+ax_g.set_ylabel("Gestörte Tage pro Monat (Ap ≥ 15)", color="#cc7000", fontsize=10)
+ax_g.tick_params(axis="y", labelcolor="#cc7000")
+ax_g.set_ylim(0, max(22, df_z25_combo["gestoerte_tage"].max() + 4))
+ax_g.spines["top"].set_visible(False)
+
+# Linke Achse: Geglätteter F10.7-Verlauf von Zyklus 25
+ax_s.plot(
+    df_z25_combo["datum_plot"], df_z25_combo["sfu_smooth"],
+    color="#1f4e78", linewidth=2.6, label="13-Monats-Mittel F10.7 [sfu] (Zyklus 25)"
+)
+ax_s.set_ylabel("Geglätteter F10.7 [sfu]", color="#1f4e78", fontsize=10)
+ax_s.tick_params(axis="y", labelcolor="#1f4e78")
+ax_s.set_ylim(60, 235)
+ax_s.set_zorder(ax_g.get_zorder() + 1)
+ax_s.patch.set_visible(False)
+
+ax_s.set_title(
+    "K9LA-Analyse: Sonnenzyklus 25 (F10.7) vs. Geomagnetische Störtage pro Monat (Ap ≥ 15)",
+    fontsize=12, fontweight="bold", pad=12
+)
+ax_s.set_xlabel("Verlauf Sonnenzyklus 25 (Dez 2019 – heute)", fontsize=10)
+ax_s.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
+ax_s.xaxis.set_major_locator(mdates.YearLocator(1))
+ax_s.grid(True, linestyle="--", alpha=0.35)
+ax_s.spines["top"].set_visible(False)
+
+# Gemeinsame Legende oben links
+lines1, labels1 = ax_s.get_legend_handles_labels()
+lines2, labels2 = ax_g.get_legend_handles_labels()
+ax_s.legend(lines1 + lines2, labels1 + labels2, loc="upper left", fontsize=8.5, framealpha=0.92)
+
+fig_k9b.text(
+    0.01, 0.01,
+    "Methodik nach Carl Luetzelschwab (K9LA) | Daten: GFZ Potsdam (Ap-Index) & BKG Wettzell (F10.7)",
+    fontsize=8, color="#555555"
+)
+
+plt.tight_layout(rect=[0, 0.03, 1, 1])
+plt.savefig("k9la_zyklus_stoerungen.png")
+plt.close(fig_k9b)
+print("K9LA Option B (Zyklus 25 & Störtage) erstellt.")
+
 # DIAGRAMM 4: Weltraumwetter der letzten 30 Tage (Sonnenflecken SN & Ap-Index)
 df_gfz_valid = df_gfz[(df_gfz["sn"] >= 0) & (df_gfz["ap"] >= 0)].sort_values("date")
 letztes_gfz = df_gfz_valid["date"].max()
@@ -793,6 +852,7 @@ html_teile = [
     '<div class="card"><img src="sfu_gesamt_auswertung.png" alt="Solar Flux F10.7 Gesamtauswertung seit 01.01.2024"></div>',
     '<div class="card"><img src="sfu_zyklen_1947.png" alt="Historischer Solar Flux F10.7 seit 1947"></div>',
     '<div class="card"><img src="k9la_zyklus_vergleich.png" alt="K9LA Zyklusvergleich – Zyklus 25 vs. Zyklus 23 und 24"></div>',
+    '<div class="card"><img src="k9la_zyklus_stoerungen.png" alt="K9LA Analyse – Sonnenzyklus 25 und geomagnetische Störtage"></div>',
     '<footer>Quellen: BKG Observatorium Wettzell, GFZ Potsdam, NOAA SWPC (GOES) &amp; KC2G Ionosonden (Dourbes &amp; Juliusruh)</footer>',
     '</body></html>'
 ]
