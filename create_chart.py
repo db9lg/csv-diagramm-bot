@@ -57,13 +57,102 @@ plt.tight_layout()
 plt.savefig("sfu_30tage.png")
 plt.close(fig1)
 
+# ==============================================================================
+# 2b. TAGESAKTUELLE GFZ-F10.7-WERTE AN WETTZELL ANHÄNGEN (FÜR WOCHENEND-NACHLAUF)
+# ==============================================================================
+df_gfz_sfu_neu = df_gfz[(df_gfz["sfu"] > 50) & (df_gfz["sfu"] < 600) & (df_gfz["date"] > letztes_datum)][["date", "sfu"]].copy()
+
+if not df_gfz_sfu_neu.empty:
+    df_daily = pd.concat([df_daily, df_gfz_sfu_neu], ignore_index=True).sort_values("date").reset_index(drop=True)
+    letztes_datum = df_daily["date"].max()
+    aktueller_sfu = float(df_daily.loc[df_daily["date"] == letztes_datum, "sfu"].mean())
+    f107_quelle_hinweis = "GFZ / Penticton"
+else:
+    f107_quelle_hinweis = "BKG Wettzell"
+
+# DIAGRAMM 1 (30 Tage) mit den tagesaktuellen Werten neu zeichnen
+start_30 = letztes_datum - pd.Timedelta(days=29)
+df_30 = df_daily[df_daily["date"] >= start_30]
+
+fig1, ax = plt.subplots(figsize=(10, 5), dpi=150)
+ax.plot(df_30["date"], df_30["sfu"], marker="o", linestyle="-", linewidth=2, markersize=5, color="#1f77b4")
+ax.set_title(
+    f"Solar Flux Index (F10.7) – Letzte 30 Tage (Stand: {letztes_datum.strftime('%d.%m.%Y')})",
+    fontsize=13, fontweight="bold", pad=12
+)
+ax.set_xlabel("Datum (UTC)", fontsize=10)
+ax.set_ylabel("Solar Flux Density [sfu]", fontsize=10)
+ax.xaxis.set_major_formatter(mdates.DateFormatter("%d.%m."))
+ax.xaxis.set_major_locator(mdates.DayLocator(interval=3))
+plt.xticks(rotation=45)
+ax.grid(True, linestyle="--", alpha=0.5)
+ax.spines["top"].set_visible(False)
+ax.spines["right"].set_visible(False)
+plt.tight_layout()
+plt.savefig("sfu_30tage.png")
+plt.close(fig1)
+
+# DIAGRAMM 3: Historische Sonnenzyklen seit 1947
+df_hist_sfu = df_gfz[(df_gfz["sfu"] > 50) & (df_gfz["sfu"] < 600)][["date", "sfu"]].copy()
+df_all_hist = pd.concat([df_hist_sfu, df_daily[["date", "sfu"]]], ignore_index=True)
+
+df_h_daily = df_all_hist.groupby("date", as_index=False)["sfu"].mean().sort_values("date").reset_index(drop=True)
+df_h_daily["ma81"] = df_h_daily["sfu"].rolling(window=81, min_periods=30, center=True).mean()
+df_h_daily["ma365"] = df_h_daily["sfu"].rolling(window=365, min_periods=150, center=True).mean()
+
+fig3, ax3 = plt.subplots(figsize=(13, 5.5), dpi=160)
+ax3.plot(df_h_daily["date"], df_h_daily["ma81"], color="#7fb3d5", linewidth=0.9, label="81-Tage-Mittel (F10.7A)")
+ax3.plot(df_h_daily["date"], df_h_daily["ma365"], color="#1f4e78", linewidth=2.0, label="365-Tage-Mittel (Zyklusverlauf)")
+
+zyklen = [
+    ("Zyklus 18", "1947-11-01", 255),
+    ("Zyklus 19\n(Rekord)", "1958-03-01", 285),
+    ("Zyklus 20", "1968-11-01", 180),
+    ("Zyklus 21", "1979-12-01", 230),
+    ("Zyklus 22", "1989-11-01", 235),
+    ("Zyklus 23", "2000-07-01", 205),
+    ("Zyklus 24", "2014-04-01", 165),
+    ("Zyklus 25", "2024-10-01", 215),
+]
+
+for name, datum_str, y_pos in zyklen:
+    ax3.text(
+        pd.to_datetime(datum_str), y_pos, name,
+        ha="center", va="bottom", fontsize=8.5, fontweight="bold", color="#8b0000",
+        bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="#d0d0d0", alpha=0.85)
+    )
+
+letztes_hist = df_h_daily["date"].max()
+ax3.set_title(
+    f"Historischer Solarer Radiofluss F10.7 (1947 – {letztes_hist.strftime('%Y')}): Sonnenzyklen 18 bis 25",
+    fontsize=12.5, fontweight="bold", pad=12
+)
+ax3.set_ylabel("Adjusted Solar Flux [sfu]", fontsize=10)
+ax3.set_ylim(55, 325)
+ax3.xaxis.set_major_locator(mdates.YearLocator(5))
+ax3.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
+ax3.grid(True, linestyle="--", alpha=0.35)
+ax3.spines["top"].set_visible(False)
+ax3.spines["right"].set_visible(False)
+ax3.legend(loc="upper right", fontsize=9, framealpha=0.9)
+
+fig3.text(
+    0.01, 0.01,
+    "Quellen: GFZ Helmholtz-Zentrum Potsdam / DRAO Ottawa & Penticton (1947–heute) & BKG Observatorium Wettzell – Adjusted F10.7 Flux",
+    fontsize=8, color="#555555"
+)
+
+plt.tight_layout(rect=[0, 0.03, 1, 1])
+plt.savefig("sfu_zyklen_1947.png")
+plt.close(fig3)
+
 # DIAGRAMM 2: Gesamtauswertung ab 01.01.2024
 df_2024 = df_daily[df_daily["date"] >= "2024-01-01"].copy().reset_index(drop=True)
 df_2024["ma27"] = df_2024["sfu"].rolling(window=27, min_periods=10).mean()
 df_2024["ma81"] = df_2024["sfu"].rolling(window=81, min_periods=20).mean()
 
-fig2 = plt.figure(figsize=(13, 8.5), dpi=160)
-gs = fig2.add_gridspec(2, 2, height_ratios=[1.25, 1], hspace=0.42, wspace=0.22)
+fig2 = plt.figure(figsize=(13, 9.5), dpi=160)
+fig2.subplots_adjust(hspace=0.55, wspace=0.22)
 
 ax_top = plt.subplot2grid((2, 2), (0, 0), colspan=2, fig=fig2)
 ax_top.plot(df_2024["date"], df_2024["sfu"], color="#9ecae1", linewidth=0.9, label="Tagesmittel (Mittagsfluss)")
@@ -203,95 +292,6 @@ with open("gfz_since_1932.txt", "r", encoding="latin1") as f:
 df_gfz = pd.DataFrame(gfz_rows)
 df_gfz["date"] = pd.to_datetime(df_gfz["date"], errors="coerce")
 df_gfz = df_gfz.dropna(subset=["date"])
-
-# ==============================================================================
-# 2b. TAGESAKTUELLE GFZ-F10.7-WERTE AN WETTZELL ANHÄNGEN (FÜR WOCHENEND-NACHLAUF)
-# ==============================================================================
-df_gfz_sfu_neu = df_gfz[(df_gfz["sfu"] > 50) & (df_gfz["sfu"] < 600) & (df_gfz["date"] > letztes_datum)][["date", "sfu"]].copy()
-
-if not df_gfz_sfu_neu.empty:
-    df_daily = pd.concat([df_daily, df_gfz_sfu_neu], ignore_index=True).sort_values("date").reset_index(drop=True)
-    letztes_datum = df_daily["date"].max()
-    aktueller_sfu = float(df_daily.loc[df_daily["date"] == letztes_datum, "sfu"].mean())
-    f107_quelle_hinweis = "GFZ / Penticton"
-else:
-    f107_quelle_hinweis = "BKG Wettzell"
-
-# DIAGRAMM 1 (30 Tage) mit den tagesaktuellen Werten neu zeichnen
-start_30 = letztes_datum - pd.Timedelta(days=29)
-df_30 = df_daily[df_daily["date"] >= start_30]
-
-fig1, ax = plt.subplots(figsize=(10, 5), dpi=150)
-ax.plot(df_30["date"], df_30["sfu"], marker="o", linestyle="-", linewidth=2, markersize=5, color="#1f77b4")
-ax.set_title(
-    f"Solar Flux Index (F10.7) – Letzte 30 Tage (Stand: {letztes_datum.strftime('%d.%m.%Y')})",
-    fontsize=13, fontweight="bold", pad=12
-)
-ax.set_xlabel("Datum (UTC)", fontsize=10)
-ax.set_ylabel("Solar Flux Density [sfu]", fontsize=10)
-ax.xaxis.set_major_formatter(mdates.DateFormatter("%d.%m."))
-ax.xaxis.set_major_locator(mdates.DayLocator(interval=3))
-plt.xticks(rotation=45)
-ax.grid(True, linestyle="--", alpha=0.5)
-ax.spines["top"].set_visible(False)
-ax.spines["right"].set_visible(False)
-plt.tight_layout()
-plt.savefig("sfu_30tage.png")
-plt.close(fig1)
-
-# DIAGRAMM 3: Historische Sonnenzyklen seit 1947
-df_hist_sfu = df_gfz[(df_gfz["sfu"] > 50) & (df_gfz["sfu"] < 600)][["date", "sfu"]].copy()
-df_all_hist = pd.concat([df_hist_sfu, df_daily[["date", "sfu"]]], ignore_index=True)
-
-df_h_daily = df_all_hist.groupby("date", as_index=False)["sfu"].mean().sort_values("date").reset_index(drop=True)
-df_h_daily["ma81"] = df_h_daily["sfu"].rolling(window=81, min_periods=30, center=True).mean()
-df_h_daily["ma365"] = df_h_daily["sfu"].rolling(window=365, min_periods=150, center=True).mean()
-
-fig3, ax3 = plt.subplots(figsize=(13, 5.5), dpi=160)
-ax3.plot(df_h_daily["date"], df_h_daily["ma81"], color="#7fb3d5", linewidth=0.9, label="81-Tage-Mittel (F10.7A)")
-ax3.plot(df_h_daily["date"], df_h_daily["ma365"], color="#1f4e78", linewidth=2.0, label="365-Tage-Mittel (Zyklusverlauf)")
-
-zyklen = [
-    ("Zyklus 18", "1947-11-01", 255),
-    ("Zyklus 19\n(Rekord)", "1958-03-01", 285),
-    ("Zyklus 20", "1968-11-01", 180),
-    ("Zyklus 21", "1979-12-01", 230),
-    ("Zyklus 22", "1989-11-01", 235),
-    ("Zyklus 23", "2000-07-01", 205),
-    ("Zyklus 24", "2014-04-01", 165),
-    ("Zyklus 25", "2024-10-01", 215),
-]
-
-for name, datum_str, y_pos in zyklen:
-    ax3.text(
-        pd.to_datetime(datum_str), y_pos, name,
-        ha="center", va="bottom", fontsize=8.5, fontweight="bold", color="#8b0000",
-        bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="#d0d0d0", alpha=0.85)
-    )
-
-letztes_hist = df_h_daily["date"].max()
-ax3.set_title(
-    f"Historischer Solarer Radiofluss F10.7 (1947 – {letztes_hist.strftime('%Y')}): Sonnenzyklen 18 bis 25",
-    fontsize=12.5, fontweight="bold", pad=12
-)
-ax3.set_ylabel("Adjusted Solar Flux [sfu]", fontsize=10)
-ax3.set_ylim(55, 325)
-ax3.xaxis.set_major_locator(mdates.YearLocator(5))
-ax3.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
-ax3.grid(True, linestyle="--", alpha=0.35)
-ax3.spines["top"].set_visible(False)
-ax3.spines["right"].set_visible(False)
-ax3.legend(loc="upper right", fontsize=9, framealpha=0.9)
-
-fig3.text(
-    0.01, 0.01,
-    "Quellen: GFZ Helmholtz-Zentrum Potsdam / DRAO Ottawa & Penticton (1947–heute) & BKG Observatorium Wettzell – Adjusted F10.7 Flux",
-    fontsize=8, color="#555555"
-)
-
-plt.tight_layout(rect=[0, 0.03, 1, 1])
-plt.savefig("sfu_zyklen_1947.png")
-plt.close(fig3)
 
 # ==============================================================================
 # 3b. ECHTE IONOSONDEN-MESSWERTE (DOURBES & JULIUSRUH) AUSLESEN
