@@ -3,6 +3,7 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
+from matplotlib.colors import LinearSegmentedColormap, Normalize
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from datetime import timedelta
@@ -102,6 +103,7 @@ ax.spines["right"].set_visible(False)
 plt.tight_layout()
 plt.savefig("sfu_30tage.png")
 plt.close(fig1)
+
 # DIAGRAMM 2: Gesamtauswertung ab 01.01.2024
 df_2024 = df_daily[df_daily["date"] >= "2024-01-01"].copy().reset_index(drop=True)
 df_2024["ma27"] = df_2024["sfu"].rolling(window=27, min_periods=10).mean()
@@ -275,7 +277,6 @@ plt.close(fig3)
 df_monat_hist = df_h_daily.copy()
 df_monat_hist["ym"] = df_monat_hist["date"].dt.to_period("M")
 df_m = df_monat_hist.groupby("ym", as_index=False)["sfu"].mean().sort_values("ym").reset_index(drop=True)
-# Klassische 13-Monats-Glättung (wie bei NOAA / K9LA)
 df_m["sfu_smooth"] = df_m["sfu"].rolling(window=13, min_periods=7, center=True).mean()
 
 def zyklus_monate(start_ym, dauer_monate):
@@ -290,7 +291,6 @@ df_z25 = zyklus_monate("2019-12", 96)
 
 fig_k9la, ax_k = plt.subplots(figsize=(12, 5.4), dpi=150)
 
-# Orientierungslinien für 10m und 15m DX (Herbst/Winter-Richtwerte nach K9LA)
 ax_k.axhline(130, color="#d62728", linestyle=":", linewidth=1.1, alpha=0.8)
 ax_k.text(1, 132, " Richtwert: 10m-DX regelmäßig offen (Herbst/Winter, F10.7 ≥ 130 sfu)", color="#d62728", fontsize=8.5, fontweight="bold")
 ax_k.axhline(95, color="#ff7f0e", linestyle=":", linewidth=1.1, alpha=0.8)
@@ -300,7 +300,6 @@ ax_k.plot(df_z23["monat"], df_z23["sfu_smooth"], color="#ff9800", linestyle="--"
 ax_k.plot(df_z24["monat"], df_z24["sfu_smooth"], color="#7f8c8d", linestyle="-.", linewidth=1.8, label="Zyklus 24 (ab Dez 2008 – schwacher Vorgängerzyklus)")
 ax_k.plot(df_z25["monat"], df_z25["sfu_smooth"], color="#1f4e78", linewidth=2.8, label="Zyklus 25 (ab Dez 2019 – aktueller Zyklus)")
 
-# Aktuellen Stand in Zyklus 25 markieren
 if not df_z25.empty:
     akt_z25 = df_z25.dropna(subset=["sfu_smooth"]).tail(1).iloc[0]
     m_akt = int(akt_z25["monat"])
@@ -353,7 +352,6 @@ df_z25_combo["datum_plot"] = df_z25_combo["ym"].dt.to_timestamp()
 fig_k9b, ax_s = plt.subplots(figsize=(12, 5.2), dpi=150)
 ax_g = ax_s.twinx()
 
-# Rechte Achse: Geomagnetisch gestörte Tage pro Monat (Ap >= 15)
 ax_g.bar(
     df_z25_combo["datum_plot"], df_z25_combo["gestoerte_tage"],
     width=22, color="#ff9800", alpha=0.45, label="Gestörte Tage/Monat (Ap ≥ 15 / Koronale Löcher)"
@@ -363,7 +361,6 @@ ax_g.tick_params(axis="y", labelcolor="#cc7000")
 ax_g.set_ylim(0, max(22, df_z25_combo["gestoerte_tage"].max() + 4))
 ax_g.spines["top"].set_visible(False)
 
-# Linke Achse: Geglätteter F10.7-Verlauf von Zyklus 25
 ax_s.plot(
     df_z25_combo["datum_plot"], df_z25_combo["sfu_smooth"],
     color="#1f4e78", linewidth=2.6, label="13-Monats-Mittel F10.7 [sfu] (Zyklus 25)"
@@ -384,7 +381,6 @@ ax_s.xaxis.set_major_locator(mdates.YearLocator(1))
 ax_s.grid(True, linestyle="--", alpha=0.35)
 ax_s.spines["top"].set_visible(False)
 
-# Gemeinsame Legende oben links
 lines1, labels1 = ax_s.get_legend_handles_labels()
 lines2, labels2 = ax_g.get_legend_handles_labels()
 ax_s.legend(lines1 + lines2, labels1 + labels2, loc="upper left", fontsize=8.5, framealpha=0.92)
@@ -677,7 +673,6 @@ try:
 
         fig_sw, (ax_v, ax_bz) = plt.subplots(2, 1, figsize=(12, 6.2), dpi=150, sharex=True)
 
-        # Oben: Sonnenwind-Geschwindigkeit
         ax_v.plot(df_p["time"], df_p["speed"], color="#1f4e78", linewidth=1.4, label="Sonnenwind-Geschwindigkeit [km/s]")
         ax_v.axhline(500, color="#ff7f0e", linestyle="--", linewidth=1.0, label="Schneller Sonnenwind (≥ 500 km/s)")
         ax_v.set_title(
@@ -690,7 +685,6 @@ try:
         ax_v.spines["right"].set_visible(False)
         ax_v.legend(loc="upper left", fontsize=8.5, framealpha=0.9)
 
-        # Unten: Magnetfeld Bz (Grün = Nord/ruhig, Rot = Süd/geoeffective)
         ax_bz.plot(df_m["time"], df_m["bz"], color="#333333", linewidth=1.0)
         ax_bz.fill_between(df_m["time"], df_m["bz"], 0, where=(df_m["bz"] >= 0), color="#2ca02c", alpha=0.45, interpolate=True, label="Bz Nord (+nT, abschirmend)")
         ax_bz.fill_between(df_m["time"], df_m["bz"], 0, where=(df_m["bz"] < 0), color="#d62728", alpha=0.55, interpolate=True, label="Bz Süd (-nT, koppelt ans Erdmagnetfeld)")
@@ -722,8 +716,6 @@ except Exception as e:
 
 # DIAGRAMM 6: MUF(3000) & foF2 Verlauf über Juliusruh (Eigene 24h-Historie)
 juliusruh_card_html = ""
-
-# from datetime import timedelta
 
 def _berechne_sonnenzeiten_juliusruh(datum_tag, lat=54.63, lon=13.38, hoehe_km=300.0):
     """
@@ -898,7 +890,6 @@ try:
         ax6.spines["top"].set_visible(False)
         ax6.spines["right"].set_visible(False)
 
-        # Sichtbare X-Achsen-Grenzen ermitteln, damit Ereignisse am Rand/nach letztem Punkt erfasst werden
         xlim_min_dt = mdates.num2date(ax6.get_xlim()[0]).replace(tzinfo=None)
         xlim_max_dt = mdates.num2date(ax6.get_xlim()[1]).replace(tzinfo=None)
 
@@ -997,12 +988,200 @@ try:
         plt.savefig("juliusruh_muf_24h.png")
         plt.close(fig6)
         juliusruh_card_html = '<div style="margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid #eef2f6;"><img src="juliusruh_muf_24h.png" alt="MUF(3000) und foF2 Verlauf über Juliusruh (24h)"></div>'
-        
+
 except Exception as e:
     import traceback
     print("Hinweis Juliusruh-Verlauf:", e)
     traceback.print_exc()
-    
+
+# 2c. EUROPA-MUFD-KARTE AUS IONOSONDEN-MESSWERTEN
+europa_mufd_karte_html = ""
+try:
+    with open("ionosonden.json", "r", encoding="utf-8") as f_karte:
+        sonden_karte_daten = json.load(f_karte)
+
+    lon_min, lon_max = -15.0, 35.0
+    lat_min, lat_max = 34.0, 72.0
+    punkte_eu = []
+    zeitstempel_eu = []
+
+    if isinstance(sonden_karte_daten, list):
+        for eintrag in sonden_karte_daten:
+            if not isinstance(eintrag, dict):
+                continue
+            st = eintrag.get("station") if isinstance(eintrag.get("station"), dict) else {}
+            code = (
+                st.get("code")
+                or eintrag.get("code")
+                or eintrag.get("station_code")
+                or ""
+            )
+
+            mufd_raw = eintrag.get("mufd")
+            if mufd_raw is None:
+                mufd_raw = eintrag.get("muf")
+            if mufd_raw is None:
+                continue
+
+            try:
+                mufd_val = float(mufd_raw)
+            except (TypeError, ValueError):
+                continue
+
+            if not (2.0 <= mufd_val <= 45.0):
+                continue
+
+            lat_val = lon_val = None
+            for obj in (st, eintrag):
+                if not isinstance(obj, dict):
+                    continue
+                for k_lat in ("latitude", "lat"):
+                    if obj.get(k_lat) is not None:
+                        try:
+                            lat_val = float(obj[k_lat])
+                            break
+                        except (TypeError, ValueError):
+                            pass
+                for k_lon in ("longitude", "lon", "lng"):
+                    if obj.get(k_lon) is not None:
+                        try:
+                            lon_val = float(obj[k_lon])
+                            break
+                        except (TypeError, ValueError):
+                            pass
+
+                if (lat_val is None or lon_val is None) and isinstance(obj.get("geom"), dict):
+                    coords = obj["geom"].get("coordinates")
+                    if isinstance(coords, (list, tuple)) and len(coords) >= 2:
+                        try:
+                            lon_val = float(coords[0])
+                            lat_val = float(coords[1])
+                        except (TypeError, ValueError):
+                            pass
+
+            if lat_val is None or lon_val is None:
+                continue
+            if not (np.isfinite(lat_val) and np.isfinite(lon_val)):
+                continue
+            if lon_min <= lon_val <= lon_max and lat_min <= lat_val <= lat_max:
+                punkte_eu.append((lon_val, lat_val, mufd_val, str(code)))
+                if eintrag.get("time"):
+                    zeitstempel_eu.append(str(eintrag.get("time")))
+
+    if len(punkte_eu) >= 3:
+        lons_eu = np.array([p[0] for p in punkte_eu], dtype=float)
+        lats_eu = np.array([p[1] for p in punkte_eu], dtype=float)
+        mufs_eu = np.array([p[2] for p in punkte_eu], dtype=float)
+        codes_eu = [p[3] for p in punkte_eu]
+
+        vmin_eu, vmax_eu = 5.0, 32.0
+        norm_eu = Normalize(vmin=vmin_eu, vmax=vmax_eu)
+        cmap_eu = LinearSegmentedColormap.from_list(
+            "mufd_baender_eu",
+            [
+                (norm_eu(5.0),  "#8e8ca8"),
+                (norm_eu(10.1), "#5c8d99"),
+                (norm_eu(14.0), "#6fb98f"),
+                (norm_eu(18.0), "#9fd38c"),
+                (norm_eu(21.0), "#c8e087"),
+                (norm_eu(24.8), "#ece884"),
+                (norm_eu(28.0), "#f8f39c"),
+                (norm_eu(32.0), "#fff9bd"),
+            ],
+        )
+
+        grid_lon, grid_lat = np.meshgrid(
+            np.linspace(lon_min, lon_max, 220),
+            np.linspace(lat_min, lat_max, 180),
+        )
+
+        cos_lat_ref = np.cos(np.radians(np.mean(lats_eu)))
+        dx = (grid_lon[..., None] - lons_eu[None, None, :]) * cos_lat_ref
+        dy = grid_lat[..., None] - lats_eu[None, None, :]
+        dist = np.sqrt(dx ** 2 + dy ** 2)
+
+        min_dist = np.min(dist, axis=2)
+        weights = 1.0 / np.maximum(dist, 0.08) ** 2.2
+        grid_muf = np.sum(weights * mufs_eu[None, None, :], axis=2) / np.sum(weights, axis=2)
+
+        exact_mask = min_dist < 1e-4
+        if np.any(exact_mask):
+            nearest_idx = np.argmin(dist, axis=2)
+            grid_muf[exact_mask] = mufs_eu[nearest_idx[exact_mask]]
+
+        fig_eu, ax_eu = plt.subplots(figsize=(11.5, 6.2), dpi=150)
+
+        mesh_eu = ax_eu.pcolormesh(
+            grid_lon, grid_lat, grid_muf,
+            shading="auto", cmap=cmap_eu, norm=norm_eu, alpha=0.75, zorder=1
+        )
+
+        band_levels = [10.1, 14.0, 18.0, 21.0, 24.8, 28.0]
+        aktiv_levels = [lvl for lvl in band_levels if np.nanmin(grid_muf) <= lvl <= np.nanmax(grid_muf)]
+        if aktiv_levels:
+            cs_eu = ax_eu.contour(
+                grid_lon, grid_lat, grid_muf,
+                levels=aktiv_levels, colors="#2c3e50", linewidths=0.85, alpha=0.65, zorder=2
+            )
+            ax_eu.clabel(cs_eu, fmt="%.1f", fontsize=7.5, inline=True)
+
+        ax_eu.scatter(
+            lons_eu, lats_eu, c=mufs_eu, cmap=cmap_eu, norm=norm_eu,
+            s=58, edgecolors="#1b2631", linewidths=1.1, zorder=4
+        )
+        for lon_v, lat_v, muf_v, code_v in zip(lons_eu, lats_eu, mufs_eu, codes_eu):
+            beschriftung = f"{code_v} ({muf_v:.1f})" if code_v else f"{muf_v:.1f}"
+            ax_eu.annotate(
+                beschriftung,
+                (lon_v, lat_v),
+                xytext=(5, 4), textcoords="offset points",
+                fontsize=7.5, fontweight="bold", color="#111111",
+                bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.75),
+                zorder=5,
+            )
+
+        cbar_eu = fig_eu.colorbar(mesh_eu, ax=ax_eu, pad=0.02, aspect=28)
+        cbar_eu.set_label("MUFD [MHz] (Bandgrenzen: 30m / 20m / 17m / 15m / 12m / 10m)", fontsize=8.5)
+        cbar_eu.set_ticks(band_levels)
+        cbar_eu.ax.tick_params(labelsize=8)
+
+        stand_hinweis = ""
+        if zeitstempel_eu:
+            t_max_eu = pd.to_datetime(zeitstempel_eu, errors="coerce", utc=True).max()
+            if pd.notna(t_max_eu):
+                stand_hinweis = f" (Stand: {t_max_eu.tz_convert('Europe/Berlin').strftime('%d.%m.%Y %H:%M')} Uhr)"
+
+        ax_eu.set_title(
+            f"Europa – MUFD-Übersicht aus Ionosonden-Messwerten (n={len(punkte_eu)}){stand_hinweis}",
+            fontsize=12, fontweight="bold", pad=10
+        )
+        ax_eu.set_xlabel("Geografische Länge [°E]", fontsize=9.5)
+        ax_eu.set_ylabel("Geografische Breite [°N]", fontsize=9.5)
+        ax_eu.set_xlim(lon_min, lon_max)
+        ax_eu.set_ylim(lat_min, lat_max)
+        ax_eu.grid(True, linestyle="--", linewidth=0.6, alpha=0.45, zorder=3)
+
+        fig_eu.text(
+            0.01, 0.01,
+            "Eigene IDW-Näherung aus Ionosonden-Messwerten (KC2G / GIRO / INGV / WWROF & Stationsbetreiber) – ohne Küstenlinien-Geodaten & IRI-Modell",
+            fontsize=7.8, color="#555555"
+        )
+
+        plt.tight_layout(rect=[0, 0.03, 1, 1])
+        plt.savefig("europa_mufd_karte.png")
+        plt.close(fig_eu)
+        europa_mufd_karte_html = (
+            '<div id="europa-mufd" class="card">'
+            '<div class="card-head"><h2>Europa – MUFD-Karte (Ionosonden-Messwerte &amp; IDW-Näherung)</h2><a href="#top">&uarr; Nach oben</a></div>'
+            '<img src="europa_mufd_karte.png" alt="Europa MUFD-Karte aus Ionosonden-Messwerten">'
+            '</div>'
+        )
+        print(f"Europa-MUFD-Karte erstellt ({len(punkte_eu)} Stationen).")
+    else:
+        print(f"Europa-MUFD-Karte übersprungen: zu wenige Stationen mit Koordinaten ({len(punkte_eu)}).")
+except Exception as e:
+    print("Hinweis Europa-MUFD-Karte:", e)
+
 # 3. LIVE-IONOSONDEN EUROPA (EIGENER KARTEN-BLOCK)
 ionosonden_block_html = ""
 try:
@@ -1056,13 +1235,13 @@ try:
                 )
 
     if karten_sonden:
-      ionosonden_block_html = (
-        '<div id="europa-sonden" class="card">'
-        '<div class="card-head"><h2>Europäische Ionosonden – Live-MUF(3000) &amp; 24h-Verlauf (Juliusruh)</h2><a href="#top">&uarr; Nach oben</a></div>'
-        '<div style="display: flex; flex-wrap: wrap; gap: 0.75rem;">'
-        + "".join(karten_sonden) +
-        '</div>' + juliusruh_card_html + '</div>'
-    )
+        ionosonden_block_html = (
+            '<div id="europa-sonden" class="card">'
+            '<div class="card-head"><h2>Europäische Ionosonden – Live-MUF(3000) &amp; 24h-Verlauf (Juliusruh)</h2><a href="#top">&uarr; Nach oben</a></div>'
+            '<div style="display: flex; flex-wrap: wrap; gap: 0.75rem;">'
+            + "".join(karten_sonden) +
+            '</div>' + juliusruh_card_html + '</div>'
+        )
 
 except Exception as e:
     print("Hinweis Europa-Ionosonden:", e)
@@ -1087,9 +1266,7 @@ try:
         fof2_ref = float(np.mean(fof2_liste))
         muf_ref = float(np.mean(muf_liste))
         m_faktor = max(2.6, min(4.0, muf_ref / fof2_ref))
-        # Effektive F2-Reflexionshoehe aus M(3000)F2 abschaetzen (ca. 240 - 380 km)
         h_f2 = max(230.0, min(390.0, 1490.0 / m_faktor - 176.0))
-        r_erde = 6371.0
 
         baender_calc = [
             ("10m", 28.2),
@@ -1108,11 +1285,9 @@ try:
                 ziel_str = "NVIS &amp; Nahbereich (DL komplett offen) + EU"
                 status_badge = '<span style="background:#d1e7dd;color:#0f5132;padding:2px 7px;border-radius:4px;font-weight:bold;">Steilstrahlung + DX</span>'
             elif freq_mhz <= muf_ref * 1.05:
-                # Minimaler Einfallswinkel phi aus sec(phi) = freq / fof2
                 cos_phi = min(0.999, fof2_ref / freq_mhz)
                 sin_phi = np.sqrt(1.0 - cos_phi ** 2)
                 tan_phi = sin_phi / cos_phi
-                # Naeherung der Bodenentfernung fuer Single-Hop
                 skip_km = int(round((2.0 * h_f2 * tan_phi) / 50.0) * 50)
                 skip_km = max(150, min(3200, skip_km))
 
@@ -1263,6 +1438,7 @@ html_teile = [
     '</div>',
     '<nav class="toc-bar"><strong>Schnellwahl:</strong>',
     '<a href="#baender">Bandprognose</a>',
+    '<a href="#europa-mufd">MUFD-Karte Europa</a>',
     '<a href="#europa-sonden">Ionosonden Europa</a>',
     '<a href="#skip-rechner">Tote Zone / Sprung</a>',
     '<a href="#f107-30d">F10.7 (30 Tage)</a>',
@@ -1276,6 +1452,7 @@ html_teile = [
     '<a href="#k9la-stoerungen">K9LA Störtage</a>',
     '</nav>',
     f'<div id="baender" class="band-grid">{band_karten_html}</div>',
+    europa_mufd_karte_html,
     ionosonden_block_html,
     skip_rechner_html,
     '<div id="f107-30d" class="card"><div class="card-head"><h2>1. Solar Flux Index F10.7 – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="sfu_30tage.png" alt="Solar Flux F10.7 der letzten 30 Tage"></div>',
