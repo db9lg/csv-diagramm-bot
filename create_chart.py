@@ -627,7 +627,8 @@ except Exception as e:
     print("Hinweis Solar Flares:", e)
 
 # DIAGRAMM 6: MUF(3000) & foF2 Verlauf über Juliusruh (Eigene 24h-Historie)
-juliusruh_card_html = ""
+juliusruh_card_html = '<div class="card"><div class="card-head"><h2>Ionosonde Juliusruh – 24h-Verlauf MUF(3000) &amp; f₀F₂</h2><a href="#top">&uarr; Nach oben</a></div><img src="juliusruh_muf_24h.png" alt="MUF(3000) und foF2 Verlauf über Juliusruh (24h)"></div>'
+
 try:
     df_verlauf = pd.read_csv("ionosonden_verlauf.csv")
 
@@ -837,8 +838,9 @@ html_teile = [
     '.toc-bar a:hover{background:#1f4e78;color:#fff}',
     '.band-grid{display:flex;flex-wrap:wrap;gap:.9rem;margin-bottom:2rem}',
     '.card{background:#fff;border:1px solid #e0e0e0;border-radius:8px;padding:1.2rem;margin-bottom:2rem;box-shadow:0 2px 4px rgba(0,0,0,.04);scroll-margin-top:1rem}',
-    '.card-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:.6rem;font-size:.85rem;color:#666}',
-    '.card-head a{color:#1f4e78;text-decoration:none;font-weight:500}',
+    '.card-head{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #eef2f6;padding-bottom:.55rem;margin-bottom:.9rem}',
+    '.card-head h2{margin:0;font-size:1.15rem;color:#1f4e78}',
+    '.card-head a{color:#1f4e78;text-decoration:none;font-size:.85rem;font-weight:500;white-space:nowrap;margin-left:1rem}',
     '.card img{max-width:100%;height:auto;display:block;margin:0 auto}footer{font-size:.85rem;color:#666;text-align:center;margin-top:2rem}</style></head><body id="top">',
     '<h1>Solarer Radiofluss F10.7 &amp; Weltraumwetter</h1>',
     '<p class="subtitle">Automatisch aktualisierte Auswertung – Geodätisches Observatorium Wettzell (BKG) &amp; GFZ Potsdam</p>',
@@ -864,14 +866,14 @@ html_teile = [
     '</nav>',
     f'<div id="baender" class="band-grid">{band_karten_html}</div>',
     f'<div id="juliusruh">{juliusruh_card_html}</div>',
-    '<div id="f107-30d" class="card"><div class="card-head"><span>1. Solar Flux F10.7 (Letzte 30 Tage)</span><a href="#top">&uarr; Nach oben</a></div><img src="sfu_30tage.png" alt="Solar Flux F10.7 der letzten 30 Tage"></div>',
-    '<div id="weltraum-30d" class="card"><div class="card-head"><span>2. Sonnenfleckenzahl &amp; Ap-Index (Letzte 30 Tage)</span><a href="#top">&uarr; Nach oben</a></div><img src="weltraumwetter_30tage.png" alt="Sonnenfleckenzahl und Geomagnetischer Ap-Index der letzten 30 Tage"></div>',
-    '<div id="kp-30d" class="card"><div class="card-head"><span>3. Planetarer Kp-Index (3-Stunden-Intervalle, 30 Tage)</span><a href="#top">&uarr; Nach oben</a></div><img src="kp_index_30tage.png" alt="Planetarer Kp-Index der letzten 30 Tage"></div>',
-    '<div id="flares-7d" class="card"><div class="card-head"><span>4. Solar Flares / GOES Röntgenfluss (Letzte 7 Tage)</span><a href="#top">&uarr; Nach oben</a></div><img src="solar_flares_7tage.png" alt="Solar Flares und GOES Röntgenfluss der letzten 7 Tage"></div>',
-    '<div id="gesamt-2024" class="card"><div class="card-head"><span>5. Gesamtauswertung Solar Flux F10.7 ab 2024</span><a href="#top">&uarr; Nach oben</a></div><img src="sfu_gesamt_auswertung.png" alt="Solar Flux F10.7 Gesamtauswertung seit 01.01.2024"></div>',
-    '<div id="zyklen-1947" class="card"><div class="card-head"><span>6. Historische Sonnenzyklen 18 bis 25 (seit 1947)</span><a href="#top">&uarr; Nach oben</a></div><img src="sfu_zyklen_1947.png" alt="Historischer Solar Flux F10.7 seit 1947"></div>',
-    '<div id="k9la-vergleich" class="card"><div class="card-head"><span>7. K9LA-Zyklusvergleich (Zyklus 25 vs. 23 &amp; 24)</span><a href="#top">&uarr; Nach oben</a></div><img src="k9la_zyklus_vergleich.png" alt="K9LA Zyklusvergleich"></div>',
-    '<div id="k9la-stoerungen" class="card"><div class="card-head"><span>8. K9LA-Analyse: Zyklus 25 &amp; Geomagnetische Störtage</span><a href="#top">&uarr; Nach oben</a></div><img src="k9la_zyklus_stoerungen.png" alt="K9LA Zyklus 25 und Störtage"></div>',
+    '<div id="f107-30d" class="card"><div class="card-head"><h2>1. Solar Flux Index F10.7 – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="sfu_30tage.png" alt="Solar Flux F10.7 der letzten 30 Tage"></div>',
+    '<div id="weltraum-30d" class="card"><div class="card-head"><h2>2. Sonnenfleckenzahl (SN) &amp; Ap-Index – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="weltraumwetter_30tage.png" alt="Sonnenfleckenzahl und Geomagnetischer Ap-Index der letzten 30 Tage"></div>',
+    '<div id="kp-30d" class="card"><div class="card-head"><h2>3. Planetarer Kp-Index (3-Stunden-Intervalle, 30 Tage)</h2><a href="#top">&uarr; Nach oben</a></div><img src="kp_index_30tage.png" alt="Planetarer Kp-Index der letzten 30 Tage"></div>',
+    '<div id="flares-7d" class="card"><div class="card-head"><h2>4. Solar Flares / GOES Röntgenfluss – Letzte 7 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="solar_flares_7tage.png" alt="Solar Flares und GOES Röntgenfluss der letzten 7 Tage"></div>',
+    '<div id="gesamt-2024" class="card"><div class="card-head"><h2>5. Gesamtauswertung Solar Flux F10.7 ab 2024</h2><a href="#top">&uarr; Nach oben</a></div><img src="sfu_gesamt_auswertung.png" alt="Solar Flux F10.7 Gesamtauswertung seit 01.01.2024"></div>',
+    '<div id="zyklen-1947" class="card"><div class="card-head"><h2>6. Historische Sonnenzyklen 18 bis 25 (seit 1947)</h2><a href="#top">&uarr; Nach oben</a></div><img src="sfu_zyklen_1947.png" alt="Historischer Solar Flux F10.7 seit 1947"></div>',
+    '<div id="k9la-vergleich" class="card"><div class="card-head"><h2>7. K9LA-Zyklusvergleich (Zyklus 25 vs. Zyklus 23 &amp; 24)</h2><a href="#top">&uarr; Nach oben</a></div><img src="k9la_zyklus_vergleich.png" alt="K9LA Zyklusvergleich"></div>',
+    '<div id="k9la-stoerungen" class="card"><div class="card-head"><h2>8. K9LA-Analyse: Zyklus 25 &amp; Geomagnetische Störtage</h2><a href="#top">&uarr; Nach oben</a></div><img src="k9la_zyklus_stoerungen.png" alt="K9LA Zyklus 25 und Störtage"></div>',
     '<footer>Quellen: BKG Observatorium Wettzell, GFZ Potsdam, NOAA SWPC (GOES) &amp; KC2G Ionosonden (Dourbes &amp; Juliusruh)</footer>',
     '</body></html>'
 ]
