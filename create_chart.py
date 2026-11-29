@@ -808,8 +808,7 @@ try:
         plt.tight_layout(rect=[0, 0.03, 1, 1])
         plt.savefig("juliusruh_muf_24h.png")
         plt.close(fig6)
-        juliusruh_card_html = '<div class="card"><div class="card-head"><h2>Ionosonde Juliusruh – 24h-Verlauf MUF(3000) &amp; f₀F₂</h2><a href="#top">&uarr; Nach oben</a></div><img src="juliusruh_muf_24h.png" alt="MUF(3000) und foF2 Verlauf über Juliusruh (24h)"></div>'
-        print(f"Juliusruh-24h-Verlaufsdiagramm aktualisiert ({len(df_jr)} Messpunkte).")
+        juliusruh_card_html = '<div style="margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid #eef2f6;"><img src="juliusruh_muf_24h.png" alt="MUF(3000) und foF2 Verlauf über Juliusruh (24h)"></div>'
 
 except Exception as e:
     print("Hinweis Juliusruh-Verlauf:", e)
@@ -867,13 +866,14 @@ try:
                 )
 
     if karten_sonden:
-        ionosonden_block_html = (
-            '<div id="europa-sonden" class="card">'
-            '<div class="card-head"><h2>Europäische Ionosonden – Live-MUF(3000) &amp; f₀F₂</h2><a href="#top">&uarr; Nach oben</a></div>'
-            '<div style="display: flex; flex-wrap: wrap; gap: 0.75rem;">'
-            + "".join(karten_sonden) +
-            '</div></div>'
-        )
+      ionosonden_block_html = (
+        '<div id="europa-sonden" class="card">'
+        '<div class="card-head"><h2>Europäische Ionosonden – Live-MUF(3000) &amp; 24h-Verlauf (Juliusruh)</h2><a href="#top">&uarr; Nach oben</a></div>'
+        '<div style="display: flex; flex-wrap: wrap; gap: 0.75rem;">'
+        + "".join(karten_sonden) +
+        '</div>' + juliusruh_card_html + '</div>'
+    )
+
 except Exception as e:
     print("Hinweis Europa-Ionosonden:", e)
 
@@ -992,7 +992,6 @@ html_teile = [
     '</nav>',
     f'<div id="baender" class="band-grid">{band_karten_html}</div>',
     ionosonden_block_html,
-    f'<div id="juliusruh">{juliusruh_card_html}</div>',
     '<div id="f107-30d" class="card"><div class="card-head"><h2>1. Solar Flux Index F10.7 – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="sfu_30tage.png" alt="Solar Flux F10.7 der letzten 30 Tage"></div>',
     '<div id="weltraum-30d" class="card"><div class="card-head"><h2>2. Sonnenfleckenzahl (SN) &amp; Ap-Index – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="weltraumwetter_30tage.png" alt="Sonnenfleckenzahl und Geomagnetischer Ap-Index der letzten 30 Tage"></div>',
     '<div id="kp-30d" class="card"><div class="card-head"><h2>3. Planetarer Kp-Index (3-Stunden-Intervalle, 30 Tage)</h2><a href="#top">&uarr; Nach oben</a></div><img src="kp_index_30tage.png" alt="Planetarer Kp-Index der letzten 30 Tage"></div>',
