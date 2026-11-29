@@ -634,7 +634,7 @@ try:
     with open("solarwind_mag.json", "r", encoding="utf-8") as f_m:
         mag_raw = json.load(f_m)
 
-      p_rows = []
+    p_rows = []
     for row in plasma_raw:
         if isinstance(row, list) and len(row) >= 3:
             r_copy = list(row)
