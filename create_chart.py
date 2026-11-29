@@ -626,6 +626,101 @@ try:
 except Exception as e:
     print("Hinweis Solar Flares:", e)
 
+# DIAGRAMM 5b: Live-Sonnenwind & Magnetfeld Bz (DSCOVR L1 Frühwarnung, 24h)
+sonnenwind_status_html = ""
+try:
+    with open("solarwind_plasma.json", "r", encoding="utf-8") as f_p:
+        plasma_raw = json.load(f_p)
+    with open("solarwind_mag.json", "r", encoding="utf-8") as f_m:
+        mag_raw = json.load(f_m)
+
+    p_rows = []
+    if len(plasma_raw) > 1:
+        for row in plasma_raw:
+            if isinstance(row, list) and len(row) >= 3 and row != "time_tag":
+                try:
+                    p_rows.append({"time": row, "speed": float(row)})
+                except (ValueError, TypeError):
+                    pass
+
+    m_rows = []
+    if len(mag_raw) > 1:
+        for row in mag_raw:
+            if isinstance(row, list) and len(row) >= 4 and row != "time_tag":
+                try:
+                    m_rows.append({"time": row, "bz": float(row)})
+                except (ValueError, TypeError):
+                    pass
+
+    df_p = pd.DataFrame(p_rows)
+    df_m = pd.DataFrame(m_rows)
+
+    if not df_p.empty and not df_m.empty:
+        df_p["time"] = pd.to_datetime(df_p["time"], errors="coerce", utc=True).dt.tz_convert("Europe/Berlin").dt.tz_localize(None)
+        df_m["time"] = pd.to_datetime(df_m["time"], errors="coerce", utc=True).dt.tz_convert("Europe/Berlin").dt.tz_localize(None)
+        df_p = df_p.dropna().sort_values("time").reset_index(drop=True)
+        df_m = df_m.dropna().sort_values("time").reset_index(drop=True)
+
+        akt_speed = float(df_p["speed"].tail(3).mean())
+        akt_bz = float(df_m["bz"].tail(3).mean())
+
+        if akt_bz <= -7.0:
+            bz_hinweis = f'<span style="color:#b00020;font-weight:bold;">{akt_bz:+.1f} nT (Sturm-Warnung!)</span>'
+        elif akt_bz <= -4.0:
+            bz_hinweis = f'<span style="color:#cc7000;font-weight:bold;">{akt_bz:+.1f} nT (Süd / Aktiv)</span>'
+        else:
+            bz_hinweis = f'<span style="color:#0f5132;font-weight:bold;">{akt_bz:+.1f} nT (Ruhig)</span>'
+
+        sonnenwind_status_html = (
+            f'<div class="status-item"><strong>Sonnenwind (L1):</strong> {akt_speed:.0f} km/s | '
+            f'<strong>Bz:</strong> {bz_hinweis}</div>'
+        )
+
+        fig_sw, (ax_v, ax_bz) = plt.subplots(2, 1, figsize=(12, 6.2), dpi=150, sharex=True)
+
+        # Oben: Sonnenwind-Geschwindigkeit
+        ax_v.plot(df_p["time"], df_p["speed"], color="#1f4e78", linewidth=1.4, label="Sonnenwind-Geschwindigkeit [km/s]")
+        ax_v.axhline(500, color="#ff7f0e", linestyle="--", linewidth=1.0, label="Schneller Sonnenwind (≥ 500 km/s)")
+        ax_v.set_title(
+            f"DSCOVR Sonnenwind & Magnetfeld Bz (L1-Frühwarnung, letzte 24h bis {df_m['time'].max().strftime('%d.%m.%Y %H:%M')} Uhr)",
+            fontsize=12, fontweight="bold", pad=12
+        )
+        ax_v.set_ylabel("Geschwindigkeit [km/s]", fontsize=10)
+        ax_v.grid(True, linestyle="--", alpha=0.35)
+        ax_v.spines["top"].set_visible(False)
+        ax_v.spines["right"].set_visible(False)
+        ax_v.legend(loc="upper left", fontsize=8.5, framealpha=0.9)
+
+        # Unten: Magnetfeld Bz (Grün = Nord/ruhig, Rot = Süd/geoeffective)
+        ax_bz.plot(df_m["time"], df_m["bz"], color="#333333", linewidth=1.0)
+        ax_bz.fill_between(df_m["time"], df_m["bz"], 0, where=(df_m["bz"] >= 0), color="#2ca02c", alpha=0.45, interpolate=True, label="Bz Nord (+nT, abschirmend)")
+        ax_bz.fill_between(df_m["time"], df_m["bz"], 0, where=(df_m["bz"] < 0), color="#d62728", alpha=0.55, interpolate=True, label="Bz Süd (-nT, koppelt ans Erdmagnetfeld)")
+        ax_bz.axhline(0, color="#666666", linewidth=0.9)
+        ax_bz.axhline(-7.0, color="#8b0000", linestyle="--", linewidth=1.0, label="Sturm-/Aurora-Schwelle (-7 nT)")
+
+        ax_bz.set_ylabel("Magnetfeld Bz [nT]", fontsize=10)
+        ax_bz.set_xlabel("Ortszeit (MEZ / MESZ)", fontsize=10)
+        ax_bz.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
+        ax_bz.xaxis.set_major_locator(mdates.HourLocator(interval=2))
+        plt.xticks(rotation=30)
+        ax_bz.grid(True, linestyle="--", alpha=0.35)
+        ax_bz.spines["top"].set_visible(False)
+        ax_bz.spines["right"].set_visible(False)
+        ax_bz.legend(loc="upper left", fontsize=8.5, framealpha=0.9)
+
+        fig_sw.text(
+            0.01, 0.01,
+            "Quelle: NOAA Space Weather Prediction Center (DSCOVR Real-Time Solar Wind am Lagrange-Punkt L1 – ca. 45 Min. Vorwarnzeit)",
+            fontsize=8, color="#555555"
+        )
+
+        plt.tight_layout(rect=[0, 0.03, 1, 1])
+        plt.savefig("sonnenwind_24h.png")
+        plt.close(fig_sw)
+        print(f"Sonnenwind- & Bz-Diagramm erstellt ({akt_speed:.0f} km/s, Bz {akt_bz:+.1f} nT).")
+except Exception as e:
+    print("Hinweis Sonnenwind:", e)
+
 # DIAGRAMM 6: MUF(3000) & foF2 Verlauf über Juliusruh (Eigene 24h-Historie)
 juliusruh_card_html = ""
 
@@ -853,6 +948,7 @@ html_teile = [
     f'<div class="status-item"><strong>Ap-Index:</strong> {aktueller_ap}</div>',
     ionosonden_html,
     flare_status_html,
+    sonnenwind_status_html,
     '</div>',
     '<nav class="toc-bar"><strong>Schnellwahl:</strong>',
     '<a href="#baender">Bandprognose</a>',
@@ -861,6 +957,7 @@ html_teile = [
     '<a href="#weltraum-30d">SN &amp; Ap (30 Tage)</a>',
     '<a href="#kp-30d">Kp-Index (3h / 30d)</a>',
     '<a href="#flares-7d">Solar Flares (7d)</a>',
+    '<a href="#sonnenwind-24h">Sonnenwind &amp; Bz (24h)</a>',
     '<a href="#gesamt-2024">Auswertung ab 2024</a>',
     '<a href="#zyklen-1947">Zyklen seit 1947</a>',
     '<a href="#k9la-vergleich">K9LA Zyklusvergleich</a>',
@@ -872,6 +969,7 @@ html_teile = [
     '<div id="weltraum-30d" class="card"><div class="card-head"><h2>2. Sonnenfleckenzahl (SN) &amp; Ap-Index – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="weltraumwetter_30tage.png" alt="Sonnenfleckenzahl und Geomagnetischer Ap-Index der letzten 30 Tage"></div>',
     '<div id="kp-30d" class="card"><div class="card-head"><h2>3. Planetarer Kp-Index (3-Stunden-Intervalle, 30 Tage)</h2><a href="#top">&uarr; Nach oben</a></div><img src="kp_index_30tage.png" alt="Planetarer Kp-Index der letzten 30 Tage"></div>',
     '<div id="flares-7d" class="card"><div class="card-head"><h2>4. Solar Flares / GOES Röntgenfluss – Letzte 7 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="solar_flares_7tage.png" alt="Solar Flares und GOES Röntgenfluss der letzten 7 Tage"></div>',
+    '<div id="sonnenwind-24h" class="card"><div class="card-head"><h2>Sonnenwind &amp; Magnetfeld Bz (L1-Frühwarnung, 24h)</h2><a href="#top">&uarr; Nach oben</a></div><img src="sonnenwind_24h.png" alt="DSCOVR Sonnenwind und Bz der letzten 24 Stunden"></div>',
     '<div id="gesamt-2024" class="card"><div class="card-head"><h2>5. Gesamtauswertung Solar Flux F10.7 ab 2024</h2><a href="#top">&uarr; Nach oben</a></div><img src="sfu_gesamt_auswertung.png" alt="Solar Flux F10.7 Gesamtauswertung seit 01.01.2024"></div>',
     '<div id="zyklen-1947" class="card"><div class="card-head"><h2>6. Historische Sonnenzyklen 18 bis 25 (seit 1947)</h2><a href="#top">&uarr; Nach oben</a></div><img src="sfu_zyklen_1947.png" alt="Historischer Solar Flux F10.7 seit 1947"></div>',
     '<div id="k9la-vergleich" class="card"><div class="card-head"><h2>7. K9LA-Zyklusvergleich (Zyklus 25 vs. Zyklus 23 &amp; 24)</h2><a href="#top">&uarr; Nach oben</a></div><img src="k9la_zyklus_vergleich.png" alt="K9LA Zyklusvergleich"></div>',
