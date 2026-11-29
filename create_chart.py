@@ -138,8 +138,8 @@ ax_top.annotate(
     xy=(row_min["date"], row_min["sfu"]),
     xytext=(-95, 18), textcoords="offset points",
     fontsize=8.5, color="#1f4e78",
-    bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#1f77b4", alpha=0.9),
-    arrowprops=dict(arrowstyle="->", color="#1f77b4", lw=0.8)
+    bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#1f4e78", alpha=0.9),
+    arrowprops=dict(arrowstyle="->", color="#1f4e78", lw=0.8)
 )
 
 ax_top.set_title(
@@ -994,8 +994,35 @@ except Exception as e:
     print("Hinweis Juliusruh-Verlauf:", e)
     traceback.print_exc()
 
-# 2c. EUROPA-MUFD-KARTE AUS IONOSONDEN-MESSWERTEN (FÜR EINBINDUNG UNTER JULIUSRUH-DIAGRAMM)
+# 2c. EUROPA-MUFD-KARTE AUS IONOSONDEN-MESSWERTEN (MIT LÄNDER-/KÜSTEN-UMRISSEN)
 europa_mufd_card_html = ""
+EUROPA_UMRISSE = [
+    # Iberische Halbinsel (Spanien / Portugal)
+    [(-9.5, 37.0), (-8.8, 41.8), (-9.3, 43.0), (-7.5, 43.7), (-1.8, 43.4), (3.2, 42.3), (0.8, 40.7), (-0.5, 38.5), (-5.3, 36.1), (-7.5, 37.1), (-9.5, 37.0)],
+    # Frankreich / Benelux
+    [(-4.7, 48.0), (-1.5, 43.4), (3.1, 42.4), (7.5, 43.7), (7.6, 45.8), (6.0, 47.6), (8.2, 49.0), (6.1, 49.5), (6.4, 50.8), (4.8, 51.4), (2.5, 51.1), (1.6, 50.7), (-1.8, 49.7), (-4.7, 48.0)],
+    # Italien (Festland)
+    [(7.6, 45.8), (8.5, 44.3), (10.3, 44.0), (12.3, 41.9), (14.2, 40.8), (15.7, 40.0), (16.5, 38.0), (15.7, 38.2), (17.1, 39.0), (18.4, 40.1), (16.8, 41.2), (14.0, 42.6), (12.4, 44.5), (13.8, 45.7), (12.2, 45.5), (10.6, 45.8), (7.6, 45.8)],
+    # Sizilien, Sardinien, Korsika
+    [(12.4, 37.5), (15.2, 36.7), (15.6, 38.2), (14.5, 38.1), (12.4, 37.5)],
+    [(8.2, 40.9), (9.8, 41.2), (9.5, 39.0), (8.4, 39.2), (8.2, 40.9)],
+    [(8.6, 42.9), (9.5, 42.8), (9.3, 41.4), (8.7, 41.5), (8.6, 42.9)],
+    # Mitteleuropa (DE, CH, AT, CZ, PL, SK, HU)
+    [(6.1, 50.8), (8.2, 49.0), (6.0, 47.6), (7.4, 45.9), (10.5, 45.9), (13.6, 46.5), (16.9, 48.1), (18.9, 49.5), (22.6, 49.1), (24.1, 49.8), (23.5, 54.4), (19.6, 54.4), (14.3, 53.9), (11.1, 54.4), (8.6, 53.6), (8.3, 54.9), (9.8, 54.8), (8.5, 53.5), (6.8, 53.5), (6.1, 50.8)],
+    # Großbritannien & Irland
+    [(-5.7, 50.1), (-4.5, 51.6), (-5.2, 53.3), (-3.0, 53.4), (-3.5, 54.8), (-5.0, 55.2), (-5.7, 57.5), (-3.1, 58.6), (-1.8, 57.2), (-0.2, 53.5), (1.7, 52.5), (1.3, 51.2), (-1.5, 50.7), (-5.7, 50.1)],
+    [(-10.3, 51.8), (-9.5, 54.3), (-7.2, 55.2), (-5.5, 54.4), (-6.1, 52.1), (-8.5, 51.5), (-10.3, 51.8)],
+    # Dänemark
+    [(8.1, 55.5), (8.3, 57.1), (10.6, 57.7), (10.8, 56.1), (9.8, 54.8), (8.1, 55.5)],
+    [(10.9, 55.2), (12.6, 55.7), (12.2, 54.7), (10.9, 55.2)],
+    # Skandinavien (NO, SE, FI)
+    [(5.3, 59.0), (10.7, 59.1), (11.2, 58.9), (16.5, 56.6), (18.5, 59.3), (17.5, 63.0), (21.5, 65.0), (24.2, 65.8), (25.5, 65.0), (25.0, 60.2), (27.8, 60.5), (30.5, 62.5), (29.0, 69.8), (31.2, 70.1), (28.0, 71.0), (22.0, 70.6), (16.0, 68.5), (10.5, 63.8), (5.3, 59.0)],
+    # Baltikum
+    [(21.0, 55.3), (24.4, 57.0), (24.5, 59.4), (28.1, 59.4), (27.5, 57.5), (24.3, 54.0), (21.0, 55.3)],
+    # Südosteuropa / Balkan / Griechenland / Rumänien / Bulgarien
+    [(13.8, 45.7), (15.5, 44.3), (18.8, 42.4), (20.0, 40.2), (20.8, 39.0), (22.5, 36.6), (23.8, 37.8), (26.3, 40.8), (28.1, 41.2), (27.5, 43.3), (29.7, 45.2), (28.2, 45.4), (26.5, 47.8), (22.6, 48.2), (19.8, 46.1), (16.0, 46.2), (13.8, 45.7)],
+]
+
 try:
     with open("ionosonden.json", "r", encoding="utf-8") as f_karte:
         sonden_karte_daten = json.load(f_karte)
@@ -1116,6 +1143,12 @@ try:
             shading="auto", cmap=cmap_eu, norm=norm_eu, alpha=0.75, zorder=1
         )
 
+        # Länder- & Küstenumrisse einzeichnen
+        for poly in EUROPA_UMRISSE:
+            px = [pt[0] for pt in poly]
+            py = [pt[1] for pt in poly]
+            ax_eu.plot(px, py, color="#2c3e50", linewidth=1.15, alpha=0.9, zorder=3)
+
         band_levels = [10.1, 14.0, 18.0, 21.0, 24.8, 28.0]
         aktiv_levels = [lvl for lvl in band_levels if np.nanmin(grid_muf) <= lvl <= np.nanmax(grid_muf)]
         if aktiv_levels:
@@ -1163,7 +1196,7 @@ try:
 
         fig_eu.text(
             0.01, 0.01,
-            "Eigene IDW-Näherung aus Ionosonden-Messwerten (KC2G / GIRO / INGV / WWROF & Stationsbetreiber) – ohne Küstenlinien-Geodaten & IRI-Modell",
+            "Eigene IDW-Näherung aus Ionosonden-Messwerten (KC2G / GIRO / INGV / WWROF & Stationsbetreiber) mit schematischen Europa-Umrissen",
             fontsize=7.8, color="#555555"
         )
 
