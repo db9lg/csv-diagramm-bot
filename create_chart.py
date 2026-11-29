@@ -884,86 +884,6 @@ try:
         ax6.plot(df_jr["time_dt"], df_jr["fof2"], marker="s", markersize=4.0, linewidth=1.6, color="#5b9bd5", linestyle="--", label="f₀F₂ [MHz] (Steilstrahlung / NVIS)")
 
         x_min, x_max = df_jr["time_dt"].min(), df_jr["time_dt"].max()
-        tage_im_fenster = sorted({dt.date() for dt in df_jr["time_dt"]})
-        lbl_f2_licht = lbl_sr_f2 = lbl_ss_f2 = lbl_sr = lbl_noon = lbl_ss = False
-        h_label = f"~{h_f2_km:.0f} km"
-
-        for tag in tage_im_fenster:
-            sr_dt, noon_dt, ss_dt, sr_f2_dt, ss_f2_dt = _berechne_sonnenzeiten_juliusruh(
-                tag, hoehe_km=h_f2_km
-            )
-
-            if sr_f2_dt is not None and ss_f2_dt is not None:
-                f2_start = max(sr_f2_dt, x_min)
-                f2_end = min(ss_f2_dt, x_max)
-                if f2_start < f2_end:
-                    ax6.axvspan(
-                        f2_start, f2_end,
-                        color="#e3f2fd", alpha=0.45, zorder=0,
-                        label=f"Sonnenlicht in {h_label} F2-Höhe" if not lbl_f2_licht else None
-                    )
-                    lbl_f2_licht = True
-
-            if sr_f2_dt is not None and x_min <= sr_f2_dt <= x_max:
-                ax6.axvline(
-                    sr_f2_dt, color="#0288d1", linestyle=":", linewidth=1.4, alpha=0.95,
-                    label=f"SR F2 ({h_label} Höhe)" if not lbl_sr_f2 else None
-                )
-                ax6.text(
-                    sr_f2_dt, y_obergrenze * 0.96, f" SR F2 {sr_f2_dt.strftime('%H:%M')}",
-                    color="#01579b", fontsize=8, fontweight="bold", va="top", ha="left",
-                    bbox=dict(boxstyle="round,pad=0.2", fc="#e1f5fe", ec="#0288d1", alpha=0.92)
-                )
-                lbl_sr_f2 = True
-
-            if sr_dt is not None and x_min <= sr_dt <= x_max:
-                ax6.axvline(
-                    sr_dt, color="#e67e22", linestyle="--", linewidth=1.3, alpha=0.9,
-                    label="SR Boden (Juliusruh)" if not lbl_sr else None
-                )
-                ax6.text(
-                    sr_dt, y_obergrenze * 0.84, f" SR Boden {sr_dt.strftime('%H:%M')}",
-                    color="#b85d00", fontsize=8, fontweight="bold", va="top", ha="left",
-                    bbox=dict(boxstyle="round,pad=0.2", fc="#fff8e7", ec="#e67e22", alpha=0.92)
-                )
-                lbl_sr = True
-
-            if noon_dt is not None and x_min <= noon_dt <= x_max:
-                ax6.axvline(
-                    noon_dt, color="#d4ac0d", linestyle="-.", linewidth=1.3, alpha=0.9,
-                    label="High Noon / Kulmination" if not lbl_noon else None
-                )
-                ax6.text(
-                    noon_dt, y_obergrenze * 0.62, f" Noon {noon_dt.strftime('%H:%M')}",
-                    color="#7d6608", fontsize=8, fontweight="bold", va="top", ha="left",
-                    bbox=dict(boxstyle="round,pad=0.2", fc="#fef9e7", ec="#d4ac0d", alpha=0.92)
-                )
-                lbl_noon = True
-
-            if ss_dt is not None and x_min <= ss_dt <= x_max:
-                ax6.axvline(
-                    ss_dt, color="#6c3483", linestyle="--", linewidth=1.3, alpha=0.9,
-                    label="SS Boden (Juliusruh)" if not lbl_ss else None
-                )
-                ax6.text(
-                    ss_dt, y_obergrenze * 0.96, f" SS Boden {ss_dt.strftime('%H:%M')}",
-                    color="#512e5f", fontsize=8, fontweight="bold", va="top", ha="left",
-                    bbox=dict(boxstyle="round,pad=0.2", fc="#f5eef8", ec="#6c3483", alpha=0.92)
-                )
-                lbl_ss = True
-
-            if ss_f2_dt is not None and x_min <= ss_f2_dt <= x_max:
-                ax6.axvline(
-                    ss_f2_dt, color="#0288d1", linestyle=":", linewidth=1.4, alpha=0.95,
-                    label=f"SS F2 ({h_label} Höhe)" if not lbl_ss_f2 else None
-                )
-                ax6.text(
-                    ss_f2_dt, y_obergrenze * 0.84, f" SS F2 {ss_f2_dt.strftime('%H:%M')}",
-                    color="#01579b", fontsize=8, fontweight="bold", va="top", ha="left",
-                    bbox=dict(boxstyle="round,pad=0.2", fc="#e1f5fe", ec="#0288d1", alpha=0.92)
-                )
-                lbl_ss_f2 = True
-
         ax6.set_ylim(2, y_obergrenze)
         ax6.set_title(
             f"Ionosonde Juliusruh (Rügen) – MUF(3000) & f₀F₂ Verlauf der letzten 24h (Stand: {max_t.strftime('%d.%m.%Y %H:%M')} Uhr)",
@@ -977,6 +897,94 @@ try:
         ax6.grid(True, linestyle="--", alpha=0.35)
         ax6.spines["top"].set_visible(False)
         ax6.spines["right"].set_visible(False)
+
+        # Sichtbare X-Achsen-Grenzen ermitteln, damit Ereignisse am Rand/nach letztem Punkt erfasst werden
+        xlim_min_dt = mdates.num2date(ax6.get_xlim()[0]).replace(tzinfo=None)
+        xlim_max_dt = mdates.num2date(ax6.get_xlim()[1]).replace(tzinfo=None)
+
+        tage_im_fenster = sorted(
+            {dt.date() for dt in df_jr["time_dt"]}
+            | {xlim_min_dt.date(), xlim_max_dt.date()}
+        )
+        lbl_f2_licht = lbl_sr_f2 = lbl_ss_f2 = lbl_sr = lbl_noon = lbl_ss = False
+        h_label = f"~{h_f2_km:.0f} km"
+
+        for tag in tage_im_fenster:
+            sr_dt, noon_dt, ss_dt, sr_f2_dt, ss_f2_dt = _berechne_sonnenzeiten_juliusruh(
+                tag, hoehe_km=h_f2_km
+            )
+
+            if sr_f2_dt is not None and ss_f2_dt is not None:
+                f2_start = max(sr_f2_dt, xlim_min_dt)
+                f2_end = min(ss_f2_dt, xlim_max_dt)
+                if f2_start < f2_end:
+                    ax6.axvspan(
+                        f2_start, f2_end,
+                        color="#e3f2fd", alpha=0.45, zorder=0,
+                        label=f"Sonnenlicht in {h_label} F2-Höhe" if not lbl_f2_licht else None
+                    )
+                    lbl_f2_licht = True
+
+            if sr_f2_dt is not None and xlim_min_dt <= sr_f2_dt <= xlim_max_dt:
+                ax6.axvline(
+                    sr_f2_dt, color="#0288d1", linestyle=":", linewidth=1.4, alpha=0.95,
+                    label=f"SR F2 ({h_label} Höhe)" if not lbl_sr_f2 else None
+                )
+                ax6.text(
+                    sr_f2_dt, y_obergrenze * 0.96, f" SR F2 {sr_f2_dt.strftime('%H:%M')}",
+                    color="#01579b", fontsize=8, fontweight="bold", va="top", ha="left",
+                    bbox=dict(boxstyle="round,pad=0.2", fc="#e1f5fe", ec="#0288d1", alpha=0.92)
+                )
+                lbl_sr_f2 = True
+
+            if sr_dt is not None and xlim_min_dt <= sr_dt <= xlim_max_dt:
+                ax6.axvline(
+                    sr_dt, color="#e67e22", linestyle="--", linewidth=1.3, alpha=0.9,
+                    label="SR Boden (Juliusruh)" if not lbl_sr else None
+                )
+                ax6.text(
+                    sr_dt, y_obergrenze * 0.84, f" SR Boden {sr_dt.strftime('%H:%M')}",
+                    color="#b85d00", fontsize=8, fontweight="bold", va="top", ha="left",
+                    bbox=dict(boxstyle="round,pad=0.2", fc="#fff8e7", ec="#e67e22", alpha=0.92)
+                )
+                lbl_sr = True
+
+            if noon_dt is not None and xlim_min_dt <= noon_dt <= xlim_max_dt:
+                ax6.axvline(
+                    noon_dt, color="#d4ac0d", linestyle="-.", linewidth=1.3, alpha=0.9,
+                    label="High Noon / Kulmination" if not lbl_noon else None
+                )
+                ax6.text(
+                    noon_dt, y_obergrenze * 0.62, f" Noon {noon_dt.strftime('%H:%M')}",
+                    color="#7d6608", fontsize=8, fontweight="bold", va="top", ha="left",
+                    bbox=dict(boxstyle="round,pad=0.2", fc="#fef9e7", ec="#d4ac0d", alpha=0.92)
+                )
+                lbl_noon = True
+
+            if ss_dt is not None and xlim_min_dt <= ss_dt <= xlim_max_dt:
+                ax6.axvline(
+                    ss_dt, color="#6c3483", linestyle="--", linewidth=1.3, alpha=0.9,
+                    label="SS Boden (Juliusruh)" if not lbl_ss else None
+                )
+                ax6.text(
+                    ss_dt, y_obergrenze * 0.96, f" SS Boden {ss_dt.strftime('%H:%M')}",
+                    color="#512e5f", fontsize=8, fontweight="bold", va="top", ha="left",
+                    bbox=dict(boxstyle="round,pad=0.2", fc="#f5eef8", ec="#6c3483", alpha=0.92)
+                )
+                lbl_ss = True
+
+            if ss_f2_dt is not None and xlim_min_dt <= ss_f2_dt <= xlim_max_dt:
+                ax6.axvline(
+                    ss_f2_dt, color="#0288d1", linestyle=":", linewidth=1.4, alpha=0.95,
+                    label=f"SS F2 ({h_label} Höhe)" if not lbl_ss_f2 else None
+                )
+                ax6.text(
+                    ss_f2_dt, y_obergrenze * 0.84, f" SS F2 {ss_f2_dt.strftime('%H:%M')}",
+                    color="#01579b", fontsize=8, fontweight="bold", va="top", ha="right",
+                    bbox=dict(boxstyle="round,pad=0.2", fc="#e1f5fe", ec="#0288d1", alpha=0.92)
+                )
+                lbl_ss_f2 = True
+
         ax6.legend(loc="upper left", fontsize=8.5, framealpha=0.9)
 
         fig6.text(
