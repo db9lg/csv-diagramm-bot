@@ -627,7 +627,7 @@ except Exception as e:
     print("Hinweis Solar Flares:", e)
 
 # DIAGRAMM 6: MUF(3000) & foF2 Verlauf über Juliusruh (Eigene 24h-Historie)
-juliusruh_card_html = '<div class="card"><div class="card-head"><h2>Ionosonde Juliusruh – 24h-Verlauf MUF(3000) &amp; f₀F₂</h2><a href="#top">&uarr; Nach oben</a></div><img src="juliusruh_muf_24h.png" alt="MUF(3000) und foF2 Verlauf über Juliusruh (24h)"></div>'
+juliusruh_card_html = ""
 
 try:
     df_verlauf = pd.read_csv("ionosonden_verlauf.csv")
@@ -715,10 +715,12 @@ try:
         plt.tight_layout(rect=[0, 0.03, 1, 1])
         plt.savefig("juliusruh_muf_24h.png")
         plt.close(fig6)
-        juliusruh_card_html = '<div class="card"><img src="juliusruh_muf_24h.png" alt="MUF(3000) und foF2 Verlauf über Juliusruh (24h)"></div>'
+        juliusruh_card_html = '<div class="card"><div class="card-head"><h2>Ionosonde Juliusruh – 24h-Verlauf MUF(3000) &amp; f₀F₂</h2><a href="#top">&uarr; Nach oben</a></div><img src="juliusruh_muf_24h.png" alt="MUF(3000) und foF2 Verlauf über Juliusruh (24h)"></div>'
         print(f"Juliusruh-24h-Verlaufsdiagramm aktualisiert ({len(df_jr)} Messpunkte).")
+
 except Exception as e:
     print("Hinweis Juliusruh-Verlauf:", e)
+    
 # 3. LIVE-IONOSONDEN & BAND-PROGNOSE
 ionosonden_html = ""
 try:
