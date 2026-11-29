@@ -1,4 +1,5 @@
 import json
+import os
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
@@ -138,8 +139,8 @@ ax_top.annotate(
     xy=(row_min["date"], row_min["sfu"]),
     xytext=(-95, 18), textcoords="offset points",
     fontsize=8.5, color="#1f4e78",
-    bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#1f4e78", alpha=0.9),
-    arrowprops=dict(arrowstyle="->", color="#1f4e78", lw=0.8)
+    bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#1f77b4", alpha=0.9),
+    arrowprops=dict(arrowstyle="->", color="#1f77b4", lw=0.8)
 )
 
 ax_top.set_title(
@@ -994,7 +995,7 @@ except Exception as e:
     print("Hinweis Juliusruh-Verlauf:", e)
     traceback.print_exc()
 
-# 2c. EUROPA-MUFD-KARTE AUS IONOSONDEN-MESSWERTEN (MIT LÄNDER-/KÜSTEN-UMRISSEN)
+# 2c. EUROPA-MUFD-KARTE AUS IONOSONDEN-MESSWERTEN (GEOJSON-/SHAPEFILES MIT FALLBACK)
 europa_mufd_card_html = ""
 EUROPA_UMRISSE = [
     # Iberische Halbinsel (Spanien / Portugal)
@@ -1143,11 +1144,44 @@ try:
             shading="auto", cmap=cmap_eu, norm=norm_eu, alpha=0.75, zorder=1
         )
 
-        # Länder- & Küstenumrisse einzeichnen
-        for poly in EUROPA_UMRISSE:
-            px = [pt[0] for pt in poly]
-            py = [pt[1] for pt in poly]
-            ax_eu.plot(px, py, color="#2c3e50", linewidth=1.15, alpha=0.9, zorder=3)
+        # Länderumrisse über GeoJSON / Shapefile laden, sonst Fallback auf eingebaute Umrisse
+        umrisse_quelle = "schematische Umrisse"
+        geodatei_kandidaten = [
+            "ne_110m_admin_0_countries.geojson",
+            "ne_50m_admin_0_countries.geojson",
+            "countries.geojson",
+            "ne_110m_admin_0_countries.shp",
+            "ne_50m_admin_0_countries.shp",
+        ]
+        geodatei_gefunden = next((p for p in geodatei_kandidaten if os.path.exists(p)), None)
+
+        geodaten_gezeichnet = False
+        if geodatei_gefunden:
+            try:
+                import geopandas as gpd
+                gdf_eu = gpd.read_file(geodatei_gefunden)
+                if gdf_eu.crs is not None and gdf_eu.crs.to_epsg() != 4326:
+                    gdf_eu = gdf_eu.to_crs("EPSG:4326")
+                gdf_eu = gdf_eu.cx[lon_min:lon_max, lat_min:lat_max]
+                if not gdf_eu.empty:
+                    gdf_eu.plot(
+                        ax=ax_eu,
+                        facecolor="none",
+                        edgecolor="#2c3e50",
+                        linewidth=0.95,
+                        alpha=0.88,
+                        zorder=3,
+                    )
+                    geodaten_gezeichnet = True
+                    umrisse_quelle = os.path.basename(geodatei_gefunden)
+            except Exception as e_geo:
+                print("Hinweis GeoJSON/Shapefile-Umrisse (Fallback aktiv):", e_geo)
+
+        if not geodaten_gezeichnet:
+            for poly in EUROPA_UMRISSE:
+                px = [pt[0] for pt in poly]
+                py = [pt[1] for pt in poly]
+                ax_eu.plot(px, py, color="#2c3e50", linewidth=1.15, alpha=0.9, zorder=3)
 
         band_levels = [10.1, 14.0, 18.0, 21.0, 24.8, 28.0]
         aktiv_levels = [lvl for lvl in band_levels if np.nanmin(grid_muf) <= lvl <= np.nanmax(grid_muf)]
@@ -1196,7 +1230,7 @@ try:
 
         fig_eu.text(
             0.01, 0.01,
-            "Eigene IDW-Näherung aus Ionosonden-Messwerten (KC2G / GIRO / INGV / WWROF & Stationsbetreiber) mit schematischen Europa-Umrissen",
+            f"Eigene IDW-Näherung aus Ionosonden-Messwerten (KC2G / GIRO / INGV / WWROF) | Umrisse: {umrisse_quelle}",
             fontsize=7.8, color="#555555"
         )
 
@@ -1208,7 +1242,7 @@ try:
             '<img src="europa_mufd_karte.png" alt="Europa MUFD-Karte aus Ionosonden-Messwerten">'
             '</div>'
         )
-        print(f"Europa-MUFD-Karte erstellt ({len(punkte_eu)} Stationen).")
+        print(f"Europa-MUFD-Karte erstellt ({len(punkte_eu)} Stationen, Umrisse: {umrisse_quelle}).")
     else:
         print(f"Europa-MUFD-Karte übersprungen: zu wenige Stationen mit Koordinaten ({len(punkte_eu)}).")
 except Exception as e:
