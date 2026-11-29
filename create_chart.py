@@ -1,3 +1,4 @@
+import json
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
@@ -5,7 +6,7 @@ import matplotlib.dates as mdates
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-# 1. Wettzell-Daten einlesen
+# 1. WETTZELL-DATEN EINLESEN
 zeilen = []
 with open("clt_f107_nf_final.txt", "r", encoding="latin1") as f:
     for line in f:
@@ -35,7 +36,51 @@ df_daily = df_daily[["date", "sfu"]].sort_values("date").reset_index(drop=True)
 letztes_datum = df_daily["date"].max()
 aktueller_sfu = float(df_daily.loc[df_daily["date"] == letztes_datum, "sfu"].mean())
 
-# DIAGRAMM 1: Letzte 30 Tage (Wettzell F10.7)
+# 2. GFZ-DATEN EINLESEN
+gfz_rows = []
+with open("gfz_since_1932.txt", "r", encoding="latin1") as f:
+    for raw_line in f:
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        teile = line.split()
+        if len(teile) >= 27:
+            y_str = teile.pop(0)
+            m_str = teile.pop(0)
+            d_str = teile.pop(0)
+            if y_str.isdigit() and int(y_str) >= 1947:
+                for _ in range(20):
+                    teile.pop(0)
+                ap_str = teile.pop(0)
+                sn_str = teile.pop(0)
+                _ = teile.pop(0)
+                sfu_str = teile.pop(0)
+                try:
+                    gfz_rows.append({
+                        "date": f"{y_str}-{m_str.zfill(2)}-{d_str.zfill(2)}",
+                        "ap": float(ap_str),
+                        "sn": float(sn_str),
+                        "sfu": float(sfu_str)
+                    })
+                except ValueError:
+                    pass
+
+df_gfz = pd.DataFrame(gfz_rows)
+df_gfz["date"] = pd.to_datetime(df_gfz["date"], errors="coerce")
+df_gfz = df_gfz.dropna(subset=["date"])
+
+# 2b. TAGESAKTUELLE GFZ-F10.7-WERTE AN WETTZELL ANHÄNGEN
+df_gfz_sfu_neu = df_gfz[(df_gfz["sfu"] > 50) & (df_gfz["sfu"] < 600) & (df_gfz["date"] > letztes_datum)][["date", "sfu"]].copy()
+
+if not df_gfz_sfu_neu.empty:
+    df_daily = pd.concat([df_daily, df_gfz_sfu_neu], ignore_index=True).sort_values("date").reset_index(drop=True)
+    letztes_datum = df_daily["date"].max()
+    aktueller_sfu = float(df_daily.loc[df_daily["date"] == letztes_datum, "sfu"].mean())
+    f107_quelle_hinweis = "GFZ / Penticton"
+else:
+    f107_quelle_hinweis = "BKG Wettzell"
+
+# DIAGRAMM 1: Letzte 30 Tage (F10.7 tagesaktuell)
 start_30 = letztes_datum - pd.Timedelta(days=29)
 df_30 = df_daily[df_daily["date"] >= start_30]
 
@@ -56,14 +101,13 @@ ax.spines["right"].set_visible(False)
 plt.tight_layout()
 plt.savefig("sfu_30tage.png")
 plt.close(fig1)
-
 # DIAGRAMM 2: Gesamtauswertung ab 01.01.2024
 df_2024 = df_daily[df_daily["date"] >= "2024-01-01"].copy().reset_index(drop=True)
 df_2024["ma27"] = df_2024["sfu"].rolling(window=27, min_periods=10).mean()
 df_2024["ma81"] = df_2024["sfu"].rolling(window=81, min_periods=20).mean()
 
-fig2 = plt.figure(figsize=(13, 8.5), dpi=160)
-gs = fig2.add_gridspec(2, 2, height_ratios=[1.25, 1], hspace=0.42, wspace=0.22)
+fig2 = plt.figure(figsize=(13, 9.5), dpi=160)
+fig2.subplots_adjust(hspace=0.55, wspace=0.22)
 
 ax_top = plt.subplot2grid((2, 2), (0, 0), colspan=2, fig=fig2)
 ax_top.plot(df_2024["date"], df_2024["sfu"], color="#9ecae1", linewidth=0.9, label="Tagesmittel (Mittagsfluss)")
@@ -96,7 +140,7 @@ ax_top.annotate(
 )
 
 ax_top.set_title(
-    f"Solarer Radiofluss F10.7 (2800 MHz) – Observatorium Wettzell (01.01.2024 – {letztes_datum.strftime('%d.%m.%Y')})",
+    f"Solarer Radiofluss F10.7 (2800 MHz) – Observatorium Wettzell & GFZ (01.01.2024 – {letztes_datum.strftime('%d.%m.%Y')})",
     fontsize=12.5, fontweight="bold", pad=12
 )
 ax_top.set_ylabel("Flussdichte [sfu]", fontsize=9.5)
@@ -165,79 +209,12 @@ ax_br.legend(loc="upper right", fontsize=8, framealpha=0.9)
 
 fig2.text(
     0.04, 0.015,
-    "Quelle: Bundesamt für Kartographie und Geodäsie (BKG) – Geodätisches Observatorium Wettzell (WESIS F10.7 Final Noonflux)",
+    "Quelle: Bundesamt für Kartographie und Geodäsie (BKG) – Geodätisches Observatorium Wettzell (WESIS F10.7 Final Noonflux) & GFZ Potsdam",
     fontsize=8, color="#555555"
 )
 
 plt.savefig("sfu_gesamt_auswertung.png", bbox_inches="tight")
 plt.close(fig2)
-# 2. GFZ-Daten einlesen (F10.7 seit 1947 + Ap-Index + Sonnenfleckenzahl SN)
-gfz_rows = []
-with open("gfz_since_1932.txt", "r", encoding="latin1") as f:
-    for raw_line in f:
-        line = raw_line.strip()
-        if not line or line.startswith("#"):
-            continue
-        teile = line.split()
-        if len(teile) >= 27:
-            y_str = teile.pop(0)
-            m_str = teile.pop(0)
-            d_str = teile.pop(0)
-            if y_str.isdigit() and int(y_str) >= 1947:
-                for _ in range(20):
-                    teile.pop(0)
-                ap_str = teile.pop(0)
-                sn_str = teile.pop(0)
-                _ = teile.pop(0)
-                sfu_str = teile.pop(0)
-                try:
-                    gfz_rows.append({
-                        "date": f"{y_str}-{m_str.zfill(2)}-{d_str.zfill(2)}",
-                        "ap": float(ap_str),
-                        "sn": float(sn_str),
-                        "sfu": float(sfu_str)
-                    })
-                except ValueError:
-                    pass
-
-df_gfz = pd.DataFrame(gfz_rows)
-df_gfz["date"] = pd.to_datetime(df_gfz["date"], errors="coerce")
-df_gfz = df_gfz.dropna(subset=["date"])
-
-# ==============================================================================
-# 2b. TAGESAKTUELLE GFZ-F10.7-WERTE AN WETTZELL ANHÄNGEN (FÜR WOCHENEND-NACHLAUF)
-# ==============================================================================
-df_gfz_sfu_neu = df_gfz[(df_gfz["sfu"] > 50) & (df_gfz["sfu"] < 600) & (df_gfz["date"] > letztes_datum)][["date", "sfu"]].copy()
-
-if not df_gfz_sfu_neu.empty:
-    df_daily = pd.concat([df_daily, df_gfz_sfu_neu], ignore_index=True).sort_values("date").reset_index(drop=True)
-    letztes_datum = df_daily["date"].max()
-    aktueller_sfu = float(df_daily.loc[df_daily["date"] == letztes_datum, "sfu"].mean())
-    f107_quelle_hinweis = "GFZ / Penticton"
-else:
-    f107_quelle_hinweis = "BKG Wettzell"
-
-# DIAGRAMM 1 (30 Tage) mit den tagesaktuellen Werten neu zeichnen
-start_30 = letztes_datum - pd.Timedelta(days=29)
-df_30 = df_daily[df_daily["date"] >= start_30]
-
-fig1, ax = plt.subplots(figsize=(10, 5), dpi=150)
-ax.plot(df_30["date"], df_30["sfu"], marker="o", linestyle="-", linewidth=2, markersize=5, color="#1f77b4")
-ax.set_title(
-    f"Solar Flux Index (F10.7) – Letzte 30 Tage (Stand: {letztes_datum.strftime('%d.%m.%Y')})",
-    fontsize=13, fontweight="bold", pad=12
-)
-ax.set_xlabel("Datum (UTC)", fontsize=10)
-ax.set_ylabel("Solar Flux Density [sfu]", fontsize=10)
-ax.xaxis.set_major_formatter(mdates.DateFormatter("%d.%m."))
-ax.xaxis.set_major_locator(mdates.DayLocator(interval=3))
-plt.xticks(rotation=45)
-ax.grid(True, linestyle="--", alpha=0.5)
-ax.spines["top"].set_visible(False)
-ax.spines["right"].set_visible(False)
-plt.tight_layout()
-plt.savefig("sfu_30tage.png")
-plt.close(fig1)
 
 # DIAGRAMM 3: Historische Sonnenzyklen seit 1947
 df_hist_sfu = df_gfz[(df_gfz["sfu"] > 50) & (df_gfz["sfu"] < 600)][["date", "sfu"]].copy()
@@ -292,48 +269,6 @@ fig3.text(
 plt.tight_layout(rect=[0, 0.03, 1, 1])
 plt.savefig("sfu_zyklen_1947.png")
 plt.close(fig3)
-
-# ==============================================================================
-# 3b. ECHTE IONOSONDEN-MESSWERTE (DOURBES & JULIUSRUH) AUSLESEN
-# ==============================================================================
-import json
-
-ionosonden_html = ""
-try:
-    with open("ionosonden.json", "r", encoding="utf-8") as f:
-        sonden_daten = json.load(f)
-
-    # Wir suchen Dourbes (DB049) und Juliusruh (JR055)
-    gesuchte_codes = {"DB049": "Dourbes (BE)", "JR055": "Juliusruh (Rügen)"}
-    gefundene_sonden = []
-
-    for eintrag in sonden_daten:
-        st_info = eintrag.get("station", {})
-        code = st_info.get("code", "")
-        if code in gesuchte_codes:
-            mufd = eintrag.get("mufd")   # MUF(3000)F2 in MHz
-            fof2 = eintrag.get("fof2")   # Kritische Frequenz foF2 in MHz
-            zeit = eintrag.get("time", "")
-            if mufd is not None and fof2 is not None:
-                muf_val = float(mufd)
-                fof2_val = float(fof2)
-                if 1.0 <= fof2_val <= 16.0 and 2.0 <= muf_val <= 50.0:
-                    zeit_kurz = zeit[11:16] + " UTC" if len(zeit) >= 16 else ""
-                    gefundene_sonden.append(
-                        f'<div class="status-item"><strong>Ionosonde {gesuchte_codes.get(code)}:</strong> '
-                        f'MUF(3000) = <strong>{muf_val:.1f} MHz</strong> '
-                        f'(f₀F₂: {fof2_val:.1f} MHz, {zeit_kurz})</div>'
-                    )
-
-    if gefundene_sonden:
-        ionosonden_html = "\n    ".join(gefundene_sonden)
-    else:
-        ionosonden_html = '<div class="status-item"><strong>Ionosonden (DB049/JR055):</strong> Aktuell keine Live-Daten</div>'
-
-except Exception as e:
-    print("Hinweis Ionosonden:", e)
-    ionosonden_html = ""
-
 # DIAGRAMM 4: Weltraumwetter der letzten 30 Tage (Sonnenflecken SN & Ap-Index)
 df_gfz_valid = df_gfz[(df_gfz["sn"] >= 0) & (df_gfz["ap"] >= 0)].sort_values("date")
 letztes_gfz = df_gfz_valid["date"].max()
@@ -379,92 +314,7 @@ plt.tight_layout(rect=[0, 0.03, 1, 1])
 plt.savefig("weltraumwetter_30tage.png")
 plt.close(fig4)
 
-# ==============================================================================
-# 3. BAND-PROGNOSE (TAG & NACHT, 10m - 80m) AUS F10.7 & AP BERECHNEN
-# ==============================================================================
-def bewerte_baender_tag_nacht(sfu, ap):
-    # --- 10m / 12m ---
-    if ap >= 30:
-        b10_tag = ("Gestört / Zu", "#f8d7da", "#842029")
-    elif sfu >= 140 and ap < 15:
-        b10_tag = ("Sehr gut (DX)", "#d1e7dd", "#0f5132")
-    elif sfu >= 105 and ap < 22:
-        b10_tag = ("Mittel / Süd-DX", "#fff3cd", "#664d03")
-    else:
-        b10_tag = ("Schwach / Zu", "#e2e3e5", "#41464b")
-    b10_nacht = ("Geschlossen", "#e2e3e5", "#41464b")
-
-    # --- 15m / 17m ---
-    if ap >= 35:
-        b15_tag = ("Gestört", "#f8d7da", "#842029")
-    elif sfu >= 110 and ap < 20:
-        b15_tag = ("Sehr gut (DX)", "#d1e7dd", "#0f5132")
-    elif sfu >= 85 and ap < 28:
-        b15_tag = ("Gut", "#d1e7dd", "#0f5132")
-    else:
-        b15_tag = ("Mittel", "#fff3cd", "#664d03")
-
-    if sfu >= 165 and ap < 15:
-        b15_nacht = ("Spätöffnung (Süd/West)", "#fff3cd", "#664d03")
-    else:
-        b15_nacht = ("Geschlossen", "#e2e3e5", "#41464b")
-
-    # --- 20m ---
-    if ap >= 40:
-        b20_tag = ("Gestört", "#f8d7da", "#842029")
-        b20_nacht = ("Gestört / Zu", "#f8d7da", "#842029")
-    elif ap >= 20:
-        b20_tag = ("Mittel (Europa)", "#fff3cd", "#664d03")
-        b20_nacht = ("Schwach / Zu", "#e2e3e5", "#41464b")
-    else:
-        b20_tag = ("Sehr gut (DX)", "#d1e7dd", "#0f5132")
-        if sfu >= 130:
-            b20_nacht = ("Gut (DX bis spät)", "#d1e7dd", "#0f5132")
-        elif sfu >= 95:
-            b20_nacht = ("Mittel (Abend-DX)", "#fff3cd", "#664d03")
-        else:
-            b20_nacht = ("Schwach / Früh zu", "#e2e3e5", "#41464b")
-
-    # --- 40m / 80m ---
-    if ap >= 30:
-        b40_tag = ("Gestört / QSB", "#f8d7da", "#842029")
-        b40_nacht = ("Gestört (Polarpfade)", "#f8d7da", "#842029")
-    elif ap >= 15:
-        b40_tag = ("Mittel (DL / EU)", "#fff3cd", "#664d03")
-        b40_nacht = ("Mittel (EU stabil)", "#fff3cd", "#664d03")
-    else:
-        b40_tag = ("Gut (DL / Nahbereich)", "#d1e7dd", "#0f5132")
-        b40_nacht = ("Sehr gut (DX & EU)", "#d1e7dd", "#0f5132")
-
-    return [
-        ("10m / 12m", b10_tag, b10_nacht),
-        ("15m / 17m", b15_tag, b15_nacht),
-        ("20m", b20_tag, b20_nacht),
-        ("40m / 80m", b40_tag, b40_nacht),
-    ]
-
-baender_liste = bewerte_baender_tag_nacht(aktueller_sfu, aktueller_ap)
-band_karten_html = ""
-for band_name, (st_tag, bg_tag, txt_tag), (st_nacht, bg_nacht, txt_nacht) in baender_liste:
-    band_karten_html += f"""
-    <div style="flex: 1 1 230px; background: #ffffff; border-radius: 8px; border: 1px solid #dcdcdc; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
-      <div style="background: #1f4e78; color: #ffffff; padding: 0.45rem 0.9rem; font-weight: bold; font-size: 0.95rem;">
-        Band {band_name}
-      </div>
-      <div style="padding: 0.75rem 0.9rem; display: flex; flex-direction: column; gap: 0.55rem;">
-        <div style="background: {bg_tag}; color: {txt_tag}; padding: 0.45rem 0.65rem; border-radius: 5px; font-size: 0.88rem;">
-          <strong>&#9728; Tag:</strong> {st_tag}
-        </div>
-        <div style="background: {bg_nacht}; color: {txt_nacht}; padding: 0.45rem 0.65rem; border-radius: 5px; font-size: 0.88rem;">
-          <strong>&#9790; Nacht:</strong> {st_nacht}
-        </div>
-      </div>
-    </div>
-    """
-
-# ==============================================================================
 # DIAGRAMM 4b: Planetarer Kp-Index der letzten 30 Tage (3-Stunden-Auflösung)
-# ==============================================================================
 kp_3h_rows = []
 with open("gfz_since_1932.txt", "r", encoding="latin1") as f_kp:
     for raw_line in f_kp:
@@ -472,7 +322,6 @@ with open("gfz_since_1932.txt", "r", encoding="latin1") as f_kp:
         if not line or line.startswith("#"):
             continue
         teile = line.split()
-        # Spalten GFZ: 0=YYYY, 1=MM, 2=DD, ..., 7..14 = die acht 3h-Kp-Werte (00, 03, 06, 09, 12, 15, 18, 21 UTC)
         if len(teile) >= 15:
             y_str = teile.pop(0)
             m_str = teile.pop(0)
@@ -506,18 +355,17 @@ if not df_kp.empty:
 
     def kp_farbe(val):
         if val >= 7.0:
-            return "#800026"   # G3-G5 Starker Sturm (Dunkelrot)
+            return "#800026"
         elif val >= 5.0:
-            return "#d62728"   # G1-G2 Sturm (Rot)
+            return "#d62728"
         elif val >= 4.0:
-            return "#ff9800"   # Aktiv / Unruhig (Orange)
+            return "#ff9800"
         else:
-            return "#2ca02c"   # Ruhig (Grün)
+            return "#2ca02c"
 
     kp_colors = [kp_farbe(v) for v in df_kp_30["kp"]]
 
     fig_kp, ax_kp = plt.subplots(figsize=(12, 4.8), dpi=150)
-    # Balkenbreite 0.11 Tage (~2,6 Stunden), damit 3h-Intervalle sauber nebeneinander stehen
     ax_kp.bar(df_kp_30["time"], df_kp_30["kp"], color=kp_colors, width=0.11, align="edge")
 
     ax_kp.axhline(4.0, color="#ff9800", linestyle="--", linewidth=1.0, label="Aktiv / Unruhig (Kp 4)")
@@ -551,9 +399,7 @@ if not df_kp.empty:
     plt.close(fig_kp)
     print(f"Planetarer Kp-Index (30 Tage) erstellt (Aktuell: Kp {aktueller_kp:.1f}).")
 
-# ==============================================================================
 # DIAGRAMM 5: Solar Flares / GOES Röntgenfluss der letzten 7 Tage
-# ==============================================================================
 flare_status_html = ""
 try:
     with open("xrays_7d.json", "r", encoding="utf-8") as f:
@@ -561,7 +407,6 @@ try:
 
     xray_rows = []
     for eintrag in xray_daten:
-        # Wir nutzen das Standard-Röntgenband 0.1-0.8 nm (entscheidend für Flare-Klassen)
         if eintrag.get("energy") == "0.1-0.8nm":
             t_str = eintrag.get("time_tag")
             flux = eintrag.get("flux")
@@ -573,7 +418,6 @@ try:
         df_xray["time"] = pd.to_datetime(df_xray["time"], errors="coerce", utc=True).dt.tz_localize(None)
         df_xray = df_xray.dropna(subset=["time", "flux"]).sort_values("time").reset_index(drop=True)
 
-        # Stärksten Flare der letzten 7 Tage ermitteln und in Klasse (A, B, C, M, X) umrechnen
         max_idx = df_xray["flux"].idxmax()
         max_flux = float(df_xray.loc[max_idx, "flux"])
         max_time = df_xray.loc[max_idx, "time"]
@@ -599,18 +443,13 @@ try:
             f'(7d-Max: <strong>{max_klasse}</strong> am {max_time.strftime("%d.%m. %H:%M")} UTC)</div>'
         )
 
-        # Diagramm zeichnen (logarithmische Y-Achse)
         fig5, ax5 = plt.subplots(figsize=(12, 5.2), dpi=150)
-
-        # Farbige Hintergrundbänder für die Flare-Klassen
-        ax5.axhspan(1e-8, 1e-6, color="#e8f5e9", alpha=0.45)   # A & B (ruhig)
-        ax5.axhspan(1e-6, 1e-5, color="#fffde7", alpha=0.65)   # C-Klasse
-        ax5.axhspan(1e-5, 1e-4, color="#fff3e0", alpha=0.75)   # M-Klasse (Blackout-Gefahr)
-        ax5.axhspan(1e-4, 1e-2, color="#ffebee", alpha=0.80)   # X-Klasse (starker Blackout)
+        ax5.axhspan(1e-8, 1e-6, color="#e8f5e9", alpha=0.45)
+        ax5.axhspan(1e-6, 1e-5, color="#fffde7", alpha=0.65)
+        ax5.axhspan(1e-5, 1e-4, color="#fff3e0", alpha=0.75)
+        ax5.axhspan(1e-4, 1e-2, color="#ffebee", alpha=0.80)
 
         ax5.plot(df_xray["time"], df_xray["flux"], color="#1f4e78", linewidth=1.2, label="GOES Röntgenfluss (0,1–0,8 nm)")
-
-        # Schwellenlinien beschriften
         schwellen = [
             (1e-6, "C1.0", "#7cb342"),
             (1e-5, "M1.0 (Radio Blackout R1)", "#fb8c00"),
@@ -620,7 +459,6 @@ try:
             ax5.axhline(lvl, color=col, linestyle="--", linewidth=0.9)
             ax5.text(df_xray["time"].min(), lvl * 1.15, f" {lbl}", color=col, fontsize=8, fontweight="bold", va="bottom")
 
-        # Maximum hervorheben
         ax5.scatter(max_time, max_flux, color="#d62728", zorder=5, s=40)
         ax5.annotate(
             f"Max: {max_klasse}\n({max_time.strftime('%d.%m. %H:%M')} UTC)",
@@ -658,9 +496,7 @@ try:
 except Exception as e:
     print("Hinweis Solar Flares:", e)
 
-# ==============================================================================
 # DIAGRAMM 6: MUF(3000) & foF2 Verlauf über Juliusruh (Eigene 24h-Historie)
-# ==============================================================================
 juliusruh_card_html = ""
 try:
     df_verlauf = pd.read_csv("ionosonden_verlauf.csv")
@@ -706,7 +542,6 @@ try:
 
     if len(df_jr) >= 2:
         fig6, ax6 = plt.subplots(figsize=(12, 5.0), dpi=150)
-
         af_baender = [
             (28.0, "10m (28 MHz)", "#d62728"),
             (24.9, "12m (24,9 MHz)", "#e377c2"),
@@ -753,131 +588,144 @@ try:
         print(f"Juliusruh-24h-Verlaufsdiagramm aktualisiert ({len(df_jr)} Messpunkte).")
 except Exception as e:
     print("Hinweis Juliusruh-Verlauf:", e)
+# 3. LIVE-IONOSONDEN & BAND-PROGNOSE
+ionosonden_html = ""
+try:
+    with open("ionosonden.json", "r", encoding="utf-8") as f:
+        sonden_daten = json.load(f)
 
-# ==============================================================================
-# 4. INDEX.HTML MIT ZEITSTEMPEL, TAGESWERTEN & TAG/NACHT-PROGNOSE GENERIEREN
-# ==============================================================================
+    gesuchte_codes = {"DB049": "Dourbes (BE)", "JR055": "Juliusruh (Rügen)"}
+    gefundene_sonden = []
+
+    for eintrag in sonden_daten:
+        st_info = eintrag.get("station", {})
+        code = st_info.get("code", "")
+        if code in gesuchte_codes:
+            mufd = eintrag.get("mufd")
+            fof2 = eintrag.get("fof2")
+            zeit = eintrag.get("time", "")
+            if mufd is not None and fof2 is not None:
+                muf_val = float(mufd)
+                fof2_val = float(fof2)
+                if 1.0 <= fof2_val <= 16.0 and 2.0 <= muf_val <= 50.0:
+                    zeit_kurz = zeit[11:16] + " UTC" if len(zeit) >= 16 else ""
+                    gefundene_sonden.append(
+                        f'<div class="status-item"><strong>Ionosonde {gesuchte_codes.get(code)}:</strong> '
+                        f'MUF(3000) = <strong>{muf_val:.1f} MHz</strong> '
+                        f'(f₀F₂: {fof2_val:.1f} MHz, {zeit_kurz})</div>'
+                    )
+
+    if gefundene_sonden:
+        ionosonden_html = "\n    ".join(gefundene_sonden)
+    else:
+        ionosonden_html = '<div class="status-item"><strong>Ionosonden (DB049/JR055):</strong> Aktuell keine Live-Daten</div>'
+except Exception as e:
+    print("Hinweis Ionosonden:", e)
+
+def bewerte_baender_tag_nacht(sfu, ap):
+    if ap >= 30:
+        b10_tag = ("Gestört / Zu", "#f8d7da", "#842029")
+    elif sfu >= 140 and ap < 15:
+        b10_tag = ("Sehr gut (DX)", "#d1e7dd", "#0f5132")
+    elif sfu >= 105 and ap < 22:
+        b10_tag = ("Mittel / Süd-DX", "#fff3cd", "#664d03")
+    else:
+        b10_tag = ("Schwach / Zu", "#e2e3e5", "#41464b")
+    b10_nacht = ("Geschlossen", "#e2e3e5", "#41464b")
+
+    if ap >= 35:
+        b15_tag = ("Gestört", "#f8d7da", "#842029")
+    elif sfu >= 110 and ap < 20:
+        b15_tag = ("Sehr gut (DX)", "#d1e7dd", "#0f5132")
+    elif sfu >= 85 and ap < 28:
+        b15_tag = ("Gut", "#d1e7dd", "#0f5132")
+    else:
+        b15_tag = ("Mittel", "#fff3cd", "#664d03")
+
+    if sfu >= 165 and ap < 15:
+        b15_nacht = ("Spätöffnung (Süd/West)", "#fff3cd", "#664d03")
+    else:
+        b15_nacht = ("Geschlossen", "#e2e3e5", "#41464b")
+
+    if ap >= 40:
+        b20_tag = ("Gestört", "#f8d7da", "#842029")
+        b20_nacht = ("Gestört / Zu", "#f8d7da", "#842029")
+    elif ap >= 20:
+        b20_tag = ("Mittel (Europa)", "#fff3cd", "#664d03")
+        b20_nacht = ("Schwach / Zu", "#e2e3e5", "#41464b")
+    else:
+        b20_tag = ("Sehr gut (DX)", "#d1e7dd", "#0f5132")
+        if sfu >= 130:
+            b20_nacht = ("Gut (DX bis spät)", "#d1e7dd", "#0f5132")
+        elif sfu >= 95:
+            b20_nacht = ("Mittel (Abend-DX)", "#fff3cd", "#664d03")
+        else:
+            b20_nacht = ("Schwach / Früh zu", "#e2e3e5", "#41464b")
+
+    if ap >= 30:
+        b40_tag = ("Gestört / QSB", "#f8d7da", "#842029")
+        b40_nacht = ("Gestört (Polarpfade)", "#f8d7da", "#842029")
+    elif ap >= 15:
+        b40_tag = ("Mittel (DL / EU)", "#fff3cd", "#664d03")
+        b40_nacht = ("Mittel (EU stabil)", "#fff3cd", "#664d03")
+    else:
+        b40_tag = ("Gut (DL / Nahbereich)", "#d1e7dd", "#0f5132")
+        b40_nacht = ("Sehr gut (DX & EU)", "#d1e7dd", "#0f5132")
+
+    return [
+        ("10m / 12m", b10_tag, b10_nacht),
+        ("15m / 17m", b15_tag, b15_nacht),
+        ("20m", b20_tag, b20_nacht),
+        ("40m / 80m", b40_tag, b40_nacht),
+    ]
+
+baender_liste = bewerte_baender_tag_nacht(aktueller_sfu, aktueller_ap)
+band_karten_html = ""
+for band_name, (st_tag, bg_tag, txt_tag), (st_nacht, bg_nacht, txt_nacht) in baender_liste:
+    band_karten_html += (
+        f'<div style="flex: 1 1 230px; background: #ffffff; border-radius: 8px; border: 1px solid #dcdcdc; overflow: hidden;">'
+        f'<div style="background: #1f4e78; color: #ffffff; padding: 0.45rem 0.9rem; font-weight: bold; font-size: 0.95rem;">Band {band_name}</div>'
+        f'<div style="padding: 0.75rem 0.9rem; display: flex; flex-direction: column; gap: 0.55rem;">'
+        f'<div style="background: {bg_tag}; color: {txt_tag}; padding: 0.45rem 0.65rem; border-radius: 5px; font-size: 0.88rem;"><strong>&#9728; Tag:</strong> {st_tag}</div>'
+        f'<div style="background: {bg_nacht}; color: {txt_nacht}; padding: 0.45rem 0.65rem; border-radius: 5px; font-size: 0.88rem;"><strong>&#9790; Nacht:</strong> {st_nacht}</div>'
+        f'</div></div>'
+    )
+
+# 4. INDEX.HTML GENERIEREN
 jetzt_de = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M Uhr (%Z)")
 
-html_inhalt = f"""<!DOCTYPE html>
-<html lang="de">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Solar Flux &amp; Weltraumwetter – Observatorium Wettzell &amp; GFZ Potsdam</title>
-  <style>
-    body {{
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-      max-width: 1120px;
-      margin: 2rem auto;
-      padding: 0 1rem;
-      color: #222;
-      background-color: #f8f9fa;
-    }}
-    h1 {{
-      font-size: 1.65rem;
-      color: #1f4e78;
-      margin-bottom: 0.3rem;
-    }}
-    p.subtitle {{
-      color: #555;
-      margin-top: 0;
-      margin-bottom: 1.2rem;
-    }}
-    .status-bar {{
-      display: flex;
-      flex-wrap: wrap;
-      gap: 1rem;
-      background: #eef4fa;
-      border-left: 4px solid #1f4e78;
-      padding: 0.9rem 1.2rem;
-      border-radius: 6px;
-      margin-bottom: 1.2rem;
-      font-size: 0.95rem;
-    }}
-    .status-item {{
-      margin-right: 1.5rem;
-    }}
-    .band-grid {{
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.9rem;
-      margin-bottom: 2rem;
-    }}
-    .card {{
-      background: #fff;
-      border: 1px solid #e0e0e0;
-      border-radius: 8px;
-      padding: 1.2rem;
-      margin-bottom: 2rem;
-      box-shadow: 0 2px 4px rgba(0,0,0,0.04);
-    }}
-    .card img {{
-      max-width: 100%;
-      height: auto;
-      display: block;
-      margin: 0 auto;
-    }}
-    footer {{
-      font-size: 0.85rem;
-      color: #666;
-      text-align: center;
-      margin-top: 2rem;
-    }}
-  </style>
-</head>
-<body>
-  <h1>Solarer Radiofluss F10.7 &amp; Weltraumwetter</h1>
-  <p class="subtitle">Automatisch aktualisierte Auswertung – Geodätisches Observatorium Wettzell (BKG) &amp; GFZ Potsdam</p>
-
-  <div class="status-bar">
-    <div class="status-item"><strong>Letzte Aktualisierung:</strong> {jetzt_de}</div>
-    <div class="status-item"><strong>Aktueller F10.7 ({letztes_datum.strftime('%d.%m.')} – {f107_quelle_hinweis}):</strong> {aktueller_sfu:.1f} sfu</div>
-    <div class="status-item"><strong>Sonnenflecken (SN):</strong> {aktueller_sn}</div>
-    <div class="status-item"><strong>Ap-Index:</strong> {aktueller_ap}</div>
-    {ionosonden_html}
-    {flare_status_html}
-  </div>
-
-  <div class="band-grid">
-    {band_karten_html}
-  </div>
-
-  {juliusruh_card_html}
-
-  <div class="card">
-    <img src="sfu_30tage.png" alt="Solar Flux F10.7 der letzten 30 Tage">
-  </div>
-
-  <div class="card">
-    <img src="weltraumwetter_30tage.png" alt="Sonnenfleckenzahl und Geomagnetischer Ap-Index der letzten 30 Tage">
-  </div>
-
-  <div class="card">
-    <img src="kp_index_30tage.png" alt="Planetarer Kp-Index der letzten 30 Tage (3-Stunden-Intervalle)">
-  </div>
-
-  <div class="card">
-    <img src="solar_flares_7tage.png" alt="Solar Flares und GOES Röntgenfluss der letzten 7 Tage">
-  </div>
-
-  <div class="card">
-    <img src="sfu_gesamt_auswertung.png" alt="Solar Flux F10.7 Gesamtauswertung seit 01.01.2024">
-  </div>
-
-  <div class="card">
-    <img src="sfu_zyklen_1947.png" alt="Historischer Solar Flux F10.7 seit 1947 – Sonnenzyklen 18 bis 25">
-  </div>
-
-  <footer>
-    Quellen: Bundesamt für Kartographie und Geodäsie (BKG Wettzell) &amp; GFZ Helmholtz-Zentrum Potsdam | Aktualisierung täglich via GitHub Actions
-    KC2G / GIRO Ionosonden (Dourbes & Juliusruh)
-  </footer>
-</body>
-</html>
-"""
+html_teile = [
+    '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">',
+    '<title>Solar Flux &amp; Weltraumwetter – Observatorium Wettzell &amp; GFZ Potsdam</title>',
+    '<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;max-width:1120px;margin:2rem auto;padding:0 1rem;color:#222;background:#f8f9fa}',
+    'h1{font-size:1.65rem;color:#1f4e78;margin-bottom:.3rem}p.subtitle{color:#555;margin-top:0;margin-bottom:1.2rem}',
+    '.status-bar{display:flex;flex-wrap:wrap;gap:1rem;background:#eef4fa;border-left:4px solid #1f4e78;padding:.9rem 1.2rem;border-radius:6px;margin-bottom:1.2rem;font-size:.95rem}',
+    '.status-item{margin-right:1.5rem}.band-grid{display:flex;flex-wrap:wrap;gap:.9rem;margin-bottom:2rem}',
+    '.card{background:#fff;border:1px solid #e0e0e0;border-radius:8px;padding:1.2rem;margin-bottom:2rem;box-shadow:0 2px 4px rgba(0,0,0,.04)}',
+    '.card img{max-width:100%;height:auto;display:block;margin:0 auto}footer{font-size:.85rem;color:#666;text-align:center;margin-top:2rem}</style></head><body>',
+    '<h1>Solarer Radiofluss F10.7 &amp; Weltraumwetter</h1>',
+    '<p class="subtitle">Automatisch aktualisierte Auswertung – Geodätisches Observatorium Wettzell (BKG) &amp; GFZ Potsdam</p>',
+    '<div class="status-bar">',
+    f'<div class="status-item"><strong>Letzte Aktualisierung:</strong> {jetzt_de}</div>',
+    f'<div class="status-item"><strong>Aktueller F10.7 ({letztes_datum.strftime("%d.%m.")} – {f107_quelle_hinweis}):</strong> {aktueller_sfu:.1f} sfu</div>',
+    f'<div class="status-item"><strong>Sonnenflecken (SN):</strong> {aktueller_sn}</div>',
+    f'<div class="status-item"><strong>Ap-Index:</strong> {aktueller_ap}</div>',
+    ionosonden_html,
+    flare_status_html,
+    '</div>',
+    f'<div class="band-grid">{band_karten_html}</div>',
+    juliusruh_card_html,
+    '<div class="card"><img src="sfu_30tage.png" alt="Solar Flux F10.7 der letzten 30 Tage"></div>',
+    '<div class="card"><img src="weltraumwetter_30tage.png" alt="Sonnenfleckenzahl und Geomagnetischer Ap-Index der letzten 30 Tage"></div>',
+    '<div class="card"><img src="kp_index_30tage.png" alt="Planetarer Kp-Index der letzten 30 Tage"></div>',
+    '<div class="card"><img src="solar_flares_7tage.png" alt="Solar Flares und GOES Röntgenfluss der letzten 7 Tage"></div>',
+    '<div class="card"><img src="sfu_gesamt_auswertung.png" alt="Solar Flux F10.7 Gesamtauswertung seit 01.01.2024"></div>',
+    '<div class="card"><img src="sfu_zyklen_1947.png" alt="Historischer Solar Flux F10.7 seit 1947"></div>',
+    '<footer>Quellen: BKG Observatorium Wettzell, GFZ Potsdam, NOAA SWPC (GOES) &amp; KC2G Ionosonden (Dourbes &amp; Juliusruh)</footer>',
+    '</body></html>'
+]
 
 with open("index.html", "w", encoding="utf-8") as f:
-    f.write(html_inhalt)
+    f.write("\n".join(html_teile))
 
-print("Alle 4 Diagramme, Tag/Nacht-Bandprognose und index.html wurden erfolgreich erstellt!")
+print("Alle Diagramme, Tag/Nacht-Bandprognose und index.html wurden erfolgreich erstellt!")
