@@ -636,30 +636,19 @@ try:
 
     p_rows = []
     for row in plasma_raw:
-        if isinstance(row, list) and len(row) >= 3:
-            r_copy = list(row)
-            t_val = r_copy.pop(0)
-            _ = r_copy.pop(0)
-            spd_val = r_copy.pop(0)
-            if t_val != "time_tag":
-                try:
-                    p_rows.append({"time": t_val, "speed": float(spd_val)})
-                except (ValueError, TypeError):
-                    pass
+        if isinstance(row, dict) and row.get("active"):
+            t_val = row.get("time_tag")
+            spd_val = row.get("proton_speed")
+            if t_val and spd_val is not None:
+                p_rows.append({"time": t_val, "speed": float(spd_val)})
 
     m_rows = []
     for row in mag_raw:
-        if isinstance(row, list) and len(row) >= 4:
-            r_copy = list(row)
-            t_val = r_copy.pop(0)
-            _ = r_copy.pop(0)
-            _ = r_copy.pop(0)
-            bz_val = r_copy.pop(0)
-            if t_val != "time_tag":
-                try:
-                    m_rows.append({"time": t_val, "bz": float(bz_val)})
-                except (ValueError, TypeError):
-                    pass
+        if isinstance(row, dict) and row.get("active"):
+            t_val = row.get("time_tag")
+            bz_val = row.get("bz_gsm")
+            if t_val and bz_val is not None:
+                m_rows.append({"time": t_val, "bz": float(bz_val)})
 
     df_p = pd.DataFrame(p_rows)
     df_m = pd.DataFrame(m_rows)
