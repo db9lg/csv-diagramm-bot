@@ -722,6 +722,53 @@ except Exception as e:
 # DIAGRAMM 6: MUF(3000) & foF2 Verlauf über Juliusruh (Eigene 24h-Historie)
 juliusruh_card_html = ""
 
+from datetime import timedelta
+
+def _berechne_sonnenzeiten_juliusruh(datum_tag, lat=54.63, lon=13.38):
+    """Liefert (sunrise_dt, solar_noon_dt, sunset_dt) als naive datetimes in Europe/Berlin."""
+    n = datum_tag.timetuple().tm_yday
+    offset_h = datum_tag.replace(tzinfo=ZoneInfo("Europe/Berlin")).utcoffset().total_seconds() / 3600.0
+
+    gamma = (2.0 * np.pi / 365.0) * (n - 1)
+    eqtime = 229.18 * (
+        0.000075
+        + 0.001868 * np.cos(gamma)
+        - 0.032077 * np.sin(gamma)
+        - 0.014615 * np.cos(2 * gamma)
+        - 0.040849 * np.sin(2 * gamma)
+    )
+    decl = (
+        0.006918
+        - 0.399912 * np.cos(gamma)
+        + 0.070257 * np.sin(gamma)
+        - 0.006758 * np.cos(2 * gamma)
+        + 0.000907 * np.sin(2 * gamma)
+        - 0.002697 * np.cos(3 * gamma)
+        + 0.001480 * np.sin(3 * gamma)
+    )
+
+    basis = datetime(datum_tag.year, datum_tag.month, datum_tag.day)
+    noon_min = (720.0 - 4.0 * lon - eqtime + offset_h * 60.0) % 1440.0
+    solar_noon_dt = basis + timedelta(minutes=float(noon_min))
+
+    lat_rad = np.radians(lat)
+    zenith_rad = np.radians(90.833)
+    cos_ha = (
+        np.cos(zenith_rad) / (np.cos(lat_rad) * np.cos(decl))
+        - np.tan(lat_rad) * np.tan(decl)
+    )
+
+    sunrise_dt = None
+    sunset_dt = None
+    if -1.0 <= cos_ha <= 1.0:
+        ha_deg = np.degrees(np.arccos(cos_ha))
+        sunrise_min = (720.0 - 4.0 * (lon + ha_deg) - eqtime + offset_h * 60.0) % 1440.0
+        sunset_min = (720.0 - 4.0 * (lon - ha_deg) - eqtime + offset_h * 60.0) % 1440.0
+        sunrise_dt = basis + timedelta(minutes=float(sunrise_min))
+        sunset_dt = basis + timedelta(minutes=float(sunset_min))
+
+    return sunrise_dt, solar_noon_dt, sunset_dt
+
 try:
     df_verlauf = pd.read_csv("ionosonden_verlauf.csv")
 
@@ -1133,7 +1180,6 @@ html_teile = [
     '<a href="#baender">Bandprognose</a>',
     '<a href="#europa-sonden">Ionosonden Europa</a>',
     '<a href="#skip-rechner">Tote Zone / Sprung</a>',
-    '<a href="#juliusruh">MUF 24h (Juliusruh)</a>',
     '<a href="#f107-30d">F10.7 (30 Tage)</a>',
     '<a href="#weltraum-30d">SN &amp; Ap (30 Tage)</a>',
     '<a href="#kp-30d">Kp-Index (3h / 30d)</a>',
@@ -1164,9 +1210,3 @@ with open("index.html", "w", encoding="utf-8") as f:
     f.write("\n".join(html_teile))
 
 print("Alle Diagramme, Inhaltsverzeichnis und index.html wurden erfolgreich erstellt!")
-
-
-with open("index.html", "w", encoding="utf-8") as f:
-    f.write("\n".join(html_teile))
-
-print("Alle Diagramme, Tag/Nacht-Bandprognose und index.html wurden erfolgreich erstellt!")
