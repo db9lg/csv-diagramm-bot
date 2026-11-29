@@ -5,6 +5,7 @@ import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 from datetime import datetime
 from zoneinfo import ZoneInfo
+from datetime import timedelta
 
 # 1. WETTZELL-DATEN EINLESEN
 zeilen = []
@@ -722,7 +723,7 @@ except Exception as e:
 # DIAGRAMM 6: MUF(3000) & foF2 Verlauf über Juliusruh (Eigene 24h-Historie)
 juliusruh_card_html = ""
 
-from datetime import timedelta
+# from datetime import timedelta
 
 def _berechne_sonnenzeiten_juliusruh(datum_tag, lat=54.63, lon=13.38):
     """Liefert (sunrise_dt, solar_noon_dt, sunset_dt) als naive datetimes in Europe/Berlin."""
@@ -769,7 +770,7 @@ def _berechne_sonnenzeiten_juliusruh(datum_tag, lat=54.63, lon=13.38):
         sunrise_dt = basis + timedelta(minutes=float(sunrise_min))
         sunset_dt = basis + timedelta(minutes=float(sunset_min))
 
-    return sunrise_dt, solar_noon_dt, sunset_dtfrom datetime import timedelta
+    return sunrise_dt, solar_noon_dt, sunset_dt
 
 def _berechne_sonnenzeiten_juliusruh(datum_tag, lat=54.63, lon=13.38):
     """Liefert (sunrise_dt, solar_noon_dt, sunset_dt) als naive datetimes in Europe/Berlin."""
