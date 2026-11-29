@@ -1147,11 +1147,7 @@ try:
         # Länderumrisse über GeoJSON / Shapefile laden, sonst Fallback auf eingebaute Umrisse
         umrisse_quelle = "schematische Umrisse"
         geodatei_kandidaten = [
-            "ne_110m_admin_0_countries.geojson",
-            "ne_50m_admin_0_countries.geojson",
-            "countries.geojson",
-            "ne_110m_admin_0_countries.shp",
-            "ne_50m_admin_0_countries.shp",
+           "ne_50m_admin_0_countries.shp",
         ]
         geodatei_gefunden = next((p for p in geodatei_kandidaten if os.path.exists(p)), None)
 
