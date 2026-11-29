@@ -720,54 +720,6 @@ except Exception as e:
     print("Hinweis Sonnenwind:", e)
 
 # DIAGRAMM 6: MUF(3000) & foF2 Verlauf über Juliusruh (Eigene 24h-Historie)
-from datetime import timedelta
-
-def _berechne_sonnenzeiten_juliusruh(datum_tag, lat=54.63, lon=13.38):
-    """Liefert (sunrise_dt, solar_noon_dt, sunset_dt) als naive datetimes in Europe/Berlin."""
-    n = datum_tag.timetuple().tm_yday
-    offset_h = datum_tag.replace(tzinfo=ZoneInfo("Europe/Berlin")).utcoffset().total_seconds() / 3600.0
-
-    gamma = (2.0 * np.pi / 365.0) * (n - 1)
-    eqtime = 229.18 * (
-        0.000075
-        + 0.001868 * np.cos(gamma)
-        - 0.032077 * np.sin(gamma)
-        - 0.014615 * np.cos(2 * gamma)
-        - 0.040849 * np.sin(2 * gamma)
-    )
-    decl = (
-        0.006918
-        - 0.399912 * np.cos(gamma)
-        + 0.070257 * np.sin(gamma)
-        - 0.006758 * np.cos(2 * gamma)
-        + 0.000907 * np.sin(2 * gamma)
-        - 0.002697 * np.cos(3 * gamma)
-        + 0.001480 * np.sin(3 * gamma)
-    )
-
-    basis = datetime(datum_tag.year, datum_tag.month, datum_tag.day)
-    noon_min = (720.0 - 4.0 * lon - eqtime + offset_h * 60.0) % 1440.0
-    solar_noon_dt = basis + timedelta(minutes=float(noon_min))
-
-    lat_rad = np.radians(lat)
-    zenith_rad = np.radians(90.833)
-    cos_ha = (
-        np.cos(zenith_rad) / (np.cos(lat_rad) * np.cos(decl))
-        - np.tan(lat_rad) * np.tan(decl)
-    )
-
-    sunrise_dt = None
-    sunset_dt = None
-    if -1.0 <= cos_ha <= 1.0:
-        ha_deg = np.degrees(np.arccos(cos_ha))
-        sunrise_min = (720.0 - 4.0 * (lon + ha_deg) - eqtime + offset_h * 60.0) % 1440.0
-        sunset_min = (720.0 - 4.0 * (lon - ha_deg) - eqtime + offset_h * 60.0) % 1440.0
-        sunrise_dt = basis + timedelta(minutes=float(sunrise_min))
-        sunset_dt = basis + timedelta(minutes=float(sunset_min))
-
-    return sunrise_dt, solar_noon_dt, sunset_dt
-
-# DIAGRAMM 6: MUF(3000) & foF2 Verlauf über Juliusruh (Eigene 24h-Historie)
 juliusruh_card_html = ""
 
 try:
@@ -812,6 +764,8 @@ try:
         max_t = df_jr["time_dt"].max()
         df_jr = df_jr[df_jr["time_dt"] >= (max_t - pd.Timedelta(hours=24))].copy()
 
+    print(f"Juliusruh-24h-Einträge: {len(df_jr)}")
+
     if len(df_jr) >= 2:
         fig6, ax6 = plt.subplots(figsize=(12, 5.0), dpi=150)
         af_baender = [
@@ -823,7 +777,7 @@ try:
             (10.1, "30m (10,1 MHz)", "#17becf"),
             (7.0,  "40m (7 MHz)", "#7f7f7f"),
         ]
-        y_obergrenze = max(32.0, df_jr["muf"].max() + 3.0)
+        y_obergrenze = max(32.0, float(df_jr["muf"].max()) + 3.0)
         for freq, label, col in af_baender:
             if freq <= y_obergrenze:
                 ax6.axhline(freq, color=col, linestyle=":", linewidth=1.0, alpha=0.75)
@@ -913,7 +867,9 @@ try:
         juliusruh_card_html = '<div style="margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid #eef2f6;"><img src="juliusruh_muf_24h.png" alt="MUF(3000) und foF2 Verlauf über Juliusruh (24h)"></div>'
 
 except Exception as e:
+    import traceback
     print("Hinweis Juliusruh-Verlauf:", e)
+    traceback.print_exc()
     
 # 3. LIVE-IONOSONDEN EUROPA (EIGENER KARTEN-BLOCK)
 ionosonden_block_html = ""
