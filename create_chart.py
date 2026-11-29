@@ -866,13 +866,13 @@ try:
                 )
 
      if karten_sonden:
-     ionosonden_block_html = (
+       ionosonden_block_html = (
          '<div id="europa-sonden" class="card">'
          '<div class="card-head"><h2>Europäische Ionosonden – Live-MUF(3000) &amp; 24h-Verlauf (Juliusruh)</h2><a href="#top">&uarr; Nach oben</a></div>'
          '<div style="display: flex; flex-wrap: wrap; gap: 0.75rem;">'
          + "".join(karten_sonden) +
          '</div>' + juliusruh_card_html + '</div>'
-     )
+       )
 
 except Exception as e:
     print("Hinweis Europa-Ionosonden:", e)
