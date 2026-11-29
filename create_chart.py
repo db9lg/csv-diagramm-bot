@@ -269,6 +269,77 @@ fig3.text(
 plt.tight_layout(rect=[0, 0.03, 1, 1])
 plt.savefig("sfu_zyklen_1947.png")
 plt.close(fig3)
+
+# DIAGRAMM 3b: K9LA-Vergleich – Sonnenzyklus 25 vs. Zyklus 23 & 24 (Monate ab Minimum)
+df_monat_hist = df_h_daily.copy()
+df_monat_hist["ym"] = df_monat_hist["date"].dt.to_period("M")
+df_m = df_monat_hist.groupby("ym", as_index=False)["sfu"].mean().sort_values("ym").reset_index(drop=True)
+# Klassische 13-Monats-Glättung (wie bei NOAA / K9LA)
+df_m["sfu_smooth"] = df_m["sfu"].rolling(window=13, min_periods=7, center=True).mean()
+
+def zyklus_monate(start_ym, dauer_monate):
+    start_p = pd.Period(start_ym, freq="M")
+    sub = df_m[(df_m["ym"] >= start_p) & (df_m["ym"] < start_p + dauer_monate)].copy()
+    sub["monat"] = [(p - start_p).n for p in sub["ym"]]
+    return sub
+
+df_z23 = zyklus_monate("1996-05", 96)
+df_z24 = zyklus_monate("2008-12", 96)
+df_z25 = zyklus_monate("2019-12", 96)
+
+fig_k9la, ax_k = plt.subplots(figsize=(12, 5.4), dpi=150)
+
+# Orientierungslinien für 10m und 15m DX (Herbst/Winter-Richtwerte nach K9LA)
+ax_k.axhline(130, color="#d62728", linestyle=":", linewidth=1.1, alpha=0.8)
+ax_k.text(1, 132, " Richtwert: 10m-DX regelmäßig offen (Herbst/Winter, F10.7 ≥ 130 sfu)", color="#d62728", fontsize=8.5, fontweight="bold")
+ax_k.axhline(95, color="#ff7f0e", linestyle=":", linewidth=1.1, alpha=0.8)
+ax_k.text(1, 97, " Richtwert: 15m-DX regelmäßig offen (F10.7 ≥ 95 sfu)", color="#d95f02", fontsize=8.5, fontweight="bold")
+
+ax_k.plot(df_z23["monat"], df_z23["sfu_smooth"], color="#ff9800", linestyle="--", linewidth=1.8, label="Zyklus 23 (ab Mai 1996 – starker Vergleichszyklus)")
+ax_k.plot(df_z24["monat"], df_z24["sfu_smooth"], color="#7f8c8d", linestyle="-.", linewidth=1.8, label="Zyklus 24 (ab Dez 2008 – schwacher Vorgängerzyklus)")
+ax_k.plot(df_z25["monat"], df_z25["sfu_smooth"], color="#1f4e78", linewidth=2.8, label="Zyklus 25 (ab Dez 2019 – aktueller Zyklus)")
+
+# Aktuellen Stand in Zyklus 25 markieren
+if not df_z25.empty:
+    akt_z25 = df_z25.dropna(subset=["sfu_smooth"]).tail(1).iloc[0]
+    m_akt = int(akt_z25["monat"])
+    v_akt = float(akt_z25["sfu_smooth"])
+    ax_k.scatter(m_akt, v_akt, color="#d62728", zorder=6, s=55)
+    ax_k.annotate(
+        f"Aktuell (Monat {m_akt})\nGeglättet: {v_akt:.1f} sfu",
+        xy=(m_akt, v_akt),
+        xytext=(12, 10), textcoords="offset points",
+        fontsize=8.5, fontweight="bold", color="#8b0000",
+        bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#d62728", alpha=0.95),
+        arrowprops=dict(arrowstyle="->", color="#d62728", lw=0.9)
+    )
+
+ax_k.set_xlim(0, 96)
+ax_k.set_ylim(60, 235)
+ax_k.set_xticks(range(0, 97, 12))
+ax_k.set_xticklabels([f"Jahr {j}\n(Monat {j*12})" for j in range(0, 9)])
+ax_k.set_title(
+    "K9LA-Zyklusvergleich: Geglätteter F10.7-Verlauf ab Zyklusbeginn (Zyklus 25 vs. Zyklus 23 & 24)",
+    fontsize=12, fontweight="bold", pad=12
+)
+ax_k.set_ylabel("13-Monats-Mittel F10.7 [sfu]", fontsize=10)
+ax_k.set_xlabel("Verlauf ab Sonnenflecken-Minimum", fontsize=10)
+ax_k.grid(True, linestyle="--", alpha=0.35)
+ax_k.spines["top"].set_visible(False)
+ax_k.spines["right"].set_visible(False)
+ax_k.legend(loc="upper right", fontsize=8.5, framealpha=0.92)
+
+fig_k9la.text(
+    0.01, 0.01,
+    "Methodik nach Carl Luetzelschwab (K9LA) | Daten: GFZ Potsdam & BKG Wettzell (13-Monats-Mittel F10.7)",
+    fontsize=8, color="#555555"
+)
+
+plt.tight_layout(rect=[0, 0.03, 1, 1])
+plt.savefig("k9la_zyklus_vergleich.png")
+plt.close(fig_k9la)
+print("K9LA-Zyklusvergleich erstellt.")
+
 # DIAGRAMM 4: Weltraumwetter der letzten 30 Tage (Sonnenflecken SN & Ap-Index)
 df_gfz_valid = df_gfz[(df_gfz["sn"] >= 0) & (df_gfz["ap"] >= 0)].sort_values("date")
 letztes_gfz = df_gfz_valid["date"].max()
@@ -721,6 +792,7 @@ html_teile = [
     '<div class="card"><img src="solar_flares_7tage.png" alt="Solar Flares und GOES Röntgenfluss der letzten 7 Tage"></div>',
     '<div class="card"><img src="sfu_gesamt_auswertung.png" alt="Solar Flux F10.7 Gesamtauswertung seit 01.01.2024"></div>',
     '<div class="card"><img src="sfu_zyklen_1947.png" alt="Historischer Solar Flux F10.7 seit 1947"></div>',
+    '<div class="card"><img src="k9la_zyklus_vergleich.png" alt="K9LA Zyklusvergleich – Zyklus 25 vs. Zyklus 23 und 24"></div>',
     '<footer>Quellen: BKG Observatorium Wettzell, GFZ Potsdam, NOAA SWPC (GOES) &amp; KC2G Ionosonden (Dourbes &amp; Juliusruh)</footer>',
     '</body></html>'
 ]
