@@ -133,7 +133,7 @@ ax_top.scatter(row_min["date"], row_min["sfu"], color="#1f77b4", zorder=5, s=35)
 ax_top.annotate(
     f"Min: {row_min['sfu']:.1f} sfu\n({row_min['date'].strftime('%d.%m.%Y')})",
     xy=(row_min["date"], row_min["sfu"]),
-    xytext=(-95, -22), textcoords="offset points",
+    xytext=(-95, 18), textcoords="offset points",
     fontsize=8.5, color="#1f4e78",
     bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#1f77b4", alpha=0.9),
     arrowprops=dict(arrowstyle="->", color="#1f77b4", lw=0.8)
