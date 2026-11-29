@@ -725,11 +725,16 @@ juliusruh_card_html = ""
 
 # from datetime import timedelta
 
-def _berechne_sonnenzeiten_juliusruh(datum_tag, lat=54.63, lon=13.38):
-    """Liefert (sunrise_dt, solar_noon_dt, sunset_dt) als naive datetimes in Europe/Berlin."""
+def _berechne_sonnenzeiten_juliusruh(datum_tag, lat=54.63, lon=13.38, hoehe_km=300.0):
+    """
+    Liefert (sunrise_dt, solar_noon_dt, sunset_dt, sr_f2_dt, ss_f2_dt)
+    als naive datetimes in Europe/Berlin.
+    """
     tag_date = datum_tag.date() if isinstance(datum_tag, datetime) else datum_tag
     n = tag_date.timetuple().tm_yday
-    dt_mittag_berlin = datetime(tag_date.year, tag_date.month, tag_date.day, 12, 0, tzinfo=ZoneInfo("Europe/Berlin"))
+    dt_mittag_berlin = datetime(
+        tag_date.year, tag_date.month, tag_date.day, 12, 0, tzinfo=ZoneInfo("Europe/Berlin")
+    )
     offset_h = dt_mittag_berlin.utcoffset().total_seconds() / 3600.0
 
     gamma = (2.0 * np.pi / 365.0) * (n - 1)
@@ -755,69 +760,40 @@ def _berechne_sonnenzeiten_juliusruh(datum_tag, lat=54.63, lon=13.38):
     solar_noon_dt = basis + timedelta(minutes=float(noon_min))
 
     lat_rad = np.radians(lat)
-    zenith_rad = np.radians(90.833)
-    cos_ha = (
-        np.cos(zenith_rad) / (np.cos(lat_rad) * np.cos(decl))
-        - np.tan(lat_rad) * np.tan(decl)
-    )
+    cos_lat = np.cos(lat_rad)
+    sin_lat = np.sin(lat_rad)
+    cos_decl = np.cos(decl)
+    sin_decl = np.sin(decl)
+
+    # 1. Boden (inkl. Refraktion -> Zenit 90.833°)
+    zenith_boden = np.radians(90.833)
+    cos_ha_boden = (np.cos(zenith_boden) - sin_lat * sin_decl) / (cos_lat * cos_decl)
 
     sunrise_dt = None
     sunset_dt = None
-    if -1.0 <= cos_ha <= 1.0:
-        ha_deg = np.degrees(np.arccos(cos_ha))
+    if -1.0 <= cos_ha_boden <= 1.0:
+        ha_deg = np.degrees(np.arccos(cos_ha_boden))
         sunrise_min = (720.0 - 4.0 * (lon + ha_deg) - eqtime + offset_h * 60.0) % 1440.0
         sunset_min = (720.0 - 4.0 * (lon - ha_deg) - eqtime + offset_h * 60.0) % 1440.0
         sunrise_dt = basis + timedelta(minutes=float(sunrise_min))
         sunset_dt = basis + timedelta(minutes=float(sunset_min))
 
-    return sunrise_dt, solar_noon_dt, sunset_dt
+    # 2. F2-Schicht in Höhe hoehe_km (Erdschatten-Grenze)
+    r_erde = 6371.0
+    verhaeltnis = min(1.0, r_erde / (r_erde + max(0.0, float(hoehe_km))))
+    cos_zenith_f2 = -np.sqrt(max(0.0, 1.0 - verhaeltnis ** 2))
+    cos_ha_f2 = (cos_zenith_f2 - sin_lat * sin_decl) / (cos_lat * cos_decl)
 
-def _berechne_sonnenzeiten_juliusruh(datum_tag, lat=54.63, lon=13.38):
-    """Liefert (sunrise_dt, solar_noon_dt, sunset_dt) als naive datetimes in Europe/Berlin."""
-    tag_date = datum_tag.date() if isinstance(datum_tag, datetime) else datum_tag
-    n = tag_date.timetuple().tm_yday
-    dt_mittag_berlin = datetime(tag_date.year, tag_date.month, tag_date.day, 12, 0, tzinfo=ZoneInfo("Europe/Berlin"))
-    offset_h = dt_mittag_berlin.utcoffset().total_seconds() / 3600.0
+    sr_f2_dt = None
+    ss_f2_dt = None
+    if -1.0 <= cos_ha_f2 <= 1.0:
+        ha_f2_deg = np.degrees(np.arccos(cos_ha_f2))
+        sr_f2_min = (720.0 - 4.0 * (lon + ha_f2_deg) - eqtime + offset_h * 60.0) % 1440.0
+        ss_f2_min = (720.0 - 4.0 * (lon - ha_f2_deg) - eqtime + offset_h * 60.0) % 1440.0
+        sr_f2_dt = basis + timedelta(minutes=float(sr_f2_min))
+        ss_f2_dt = basis + timedelta(minutes=float(ss_f2_min))
 
-    gamma = (2.0 * np.pi / 365.0) * (n - 1)
-    eqtime = 229.18 * (
-        0.000075
-        + 0.001868 * np.cos(gamma)
-        - 0.032077 * np.sin(gamma)
-        - 0.014615 * np.cos(2 * gamma)
-        - 0.040849 * np.sin(2 * gamma)
-    )
-    decl = (
-        0.006918
-        - 0.399912 * np.cos(gamma)
-        + 0.070257 * np.sin(gamma)
-        - 0.006758 * np.cos(2 * gamma)
-        + 0.000907 * np.sin(2 * gamma)
-        - 0.002697 * np.cos(3 * gamma)
-        + 0.001480 * np.sin(3 * gamma)
-    )
-
-    basis = datetime(tag_date.year, tag_date.month, tag_date.day)
-    noon_min = (720.0 - 4.0 * lon - eqtime + offset_h * 60.0) % 1440.0
-    solar_noon_dt = basis + timedelta(minutes=float(noon_min))
-
-    lat_rad = np.radians(lat)
-    zenith_rad = np.radians(90.833)
-    cos_ha = (
-        np.cos(zenith_rad) / (np.cos(lat_rad) * np.cos(decl))
-        - np.tan(lat_rad) * np.tan(decl)
-    )
-
-    sunrise_dt = None
-    sunset_dt = None
-    if -1.0 <= cos_ha <= 1.0:
-        ha_deg = np.degrees(np.arccos(cos_ha))
-        sunrise_min = (720.0 - 4.0 * (lon + ha_deg) - eqtime + offset_h * 60.0) % 1440.0
-        sunset_min = (720.0 - 4.0 * (lon - ha_deg) - eqtime + offset_h * 60.0) % 1440.0
-        sunrise_dt = basis + timedelta(minutes=float(sunrise_min))
-        sunset_dt = basis + timedelta(minutes=float(sunset_min))
-
-    return sunrise_dt, solar_noon_dt, sunset_dt
+    return sunrise_dt, solar_noon_dt, sunset_dt, sr_f2_dt, ss_f2_dt
 
 try:
     df_verlauf = pd.read_csv("ionosonden_verlauf.csv")
@@ -885,57 +861,84 @@ try:
 
         x_min, x_max = df_jr["time_dt"].min(), df_jr["time_dt"].max()
         tage_im_fenster = sorted({dt.date() for dt in df_jr["time_dt"]})
-        lbl_tag = lbl_sr = lbl_noon = lbl_ss = False
+        lbl_f2_licht = lbl_sr_f2 = lbl_ss_f2 = lbl_sr = lbl_noon = lbl_ss = False
 
         for tag in tage_im_fenster:
-            sr_dt, noon_dt, ss_dt = _berechne_sonnenzeiten_juliusruh(tag)
+            sr_dt, noon_dt, ss_dt, sr_f2_dt, ss_f2_dt = _berechne_sonnenzeiten_juliusruh(
+                tag, hoehe_km=300.0
+            )
 
-            if sr_dt is not None and ss_dt is not None:
-                span_start = max(sr_dt, x_min)
-                span_end = min(ss_dt, x_max)
-                if span_start < span_end:
+            # Dezent hinterlegter Bereich der Sonnenbeleuchtung in ~300 km F2-Höhe
+            if sr_f2_dt is not None and ss_f2_dt is not None:
+                f2_start = max(sr_f2_dt, x_min)
+                f2_end = min(ss_f2_dt, x_max)
+                if f2_start < f2_end:
                     ax6.axvspan(
-                        span_start, span_end,
-                        color="#fff3cd", alpha=0.35, zorder=0,
-                        label="Tageslicht am Boden (SR–SS, kein F-Schicht-Treiber)" if not lbl_tag else None
+                        f2_start, f2_end,
+                        color="#e3f2fd", alpha=0.45, zorder=0,
+                        label="Sonnenlicht in ~300 km F2-Höhe" if not lbl_f2_licht else None
                     )
-                    lbl_tag = True
+                    lbl_f2_licht = True
+
+            if sr_f2_dt is not None and x_min <= sr_f2_dt <= x_max:
+                ax6.axvline(
+                    sr_f2_dt, color="#0288d1", linestyle=":", linewidth=1.4, alpha=0.95,
+                    label="SR F2 (~300 km Höhe)" if not lbl_sr_f2 else None
+                )
+                ax6.text(
+                    sr_f2_dt, y_obergrenze * 0.96, f" SR F2 {sr_f2_dt.strftime('%H:%M')}",
+                    color="#01579b", fontsize=8, fontweight="bold", va="top", ha="left",
+                    bbox=dict(boxstyle="round,pad=0.2", fc="#e1f5fe", ec="#0288d1", alpha=0.92)
+                )
+                lbl_sr_f2 = True
 
             if sr_dt is not None and x_min <= sr_dt <= x_max:
                 ax6.axvline(
                     sr_dt, color="#e67e22", linestyle="--", linewidth=1.3, alpha=0.9,
-                    label="Sonnenaufgang Boden (Juliusruh)" if not lbl_sr else None
+                    label="SR Boden (Juliusruh)" if not lbl_sr else None
                 )
                 ax6.text(
-                    sr_dt, y_obergrenze * 0.96, f" SR Boden {sr_dt.strftime('%H:%M')}",
+                    sr_dt, y_obergrenze * 0.84, f" SR Boden {sr_dt.strftime('%H:%M')}",
                     color="#b85d00", fontsize=8, fontweight="bold", va="top", ha="left",
-                    bbox=dict(boxstyle="round,pad=0.2", fc="#fff8e7", ec="#e67e22", alpha=0.9)
+                    bbox=dict(boxstyle="round,pad=0.2", fc="#fff8e7", ec="#e67e22", alpha=0.92)
                 )
                 lbl_sr = True
 
             if noon_dt is not None and x_min <= noon_dt <= x_max:
                 ax6.axvline(
                     noon_dt, color="#d4ac0d", linestyle="-.", linewidth=1.3, alpha=0.9,
-                    label="High Noon / Kulmination (Juliusruh)" if not lbl_noon else None
+                    label="High Noon / Kulmination" if not lbl_noon else None
                 )
                 ax6.text(
                     noon_dt, y_obergrenze * 0.62, f" Noon {noon_dt.strftime('%H:%M')}",
                     color="#7d6608", fontsize=8, fontweight="bold", va="top", ha="left",
-                    bbox=dict(boxstyle="round,pad=0.2", fc="#fef9e7", ec="#d4ac0d", alpha=0.9)
+                    bbox=dict(boxstyle="round,pad=0.2", fc="#fef9e7", ec="#d4ac0d", alpha=0.92)
                 )
                 lbl_noon = True
 
             if ss_dt is not None and x_min <= ss_dt <= x_max:
                 ax6.axvline(
                     ss_dt, color="#6c3483", linestyle="--", linewidth=1.3, alpha=0.9,
-                    label="Sonnenuntergang Boden (Juliusruh)" if not lbl_ss else None
+                    label="SS Boden (Juliusruh)" if not lbl_ss else None
                 )
                 ax6.text(
                     ss_dt, y_obergrenze * 0.96, f" SS Boden {ss_dt.strftime('%H:%M')}",
                     color="#512e5f", fontsize=8, fontweight="bold", va="top", ha="left",
-                    bbox=dict(boxstyle="round,pad=0.2", fc="#f5eef8", ec="#6c3483", alpha=0.9)
+                    bbox=dict(boxstyle="round,pad=0.2", fc="#f5eef8", ec="#6c3483", alpha=0.92)
                 )
                 lbl_ss = True
+
+            if ss_f2_dt is not None and x_min <= ss_f2_dt <= x_max:
+                ax6.axvline(
+                    ss_f2_dt, color="#0288d1", linestyle=":", linewidth=1.4, alpha=0.95,
+                    label="SS F2 (~300 km Höhe)" if not lbl_ss_f2 else None
+                )
+                ax6.text(
+                    ss_f2_dt, y_obergrenze * 0.84, f" SS F2 {ss_f2_dt.strftime('%H:%M')}",
+                    color="#01579b", fontsize=8, fontweight="bold", va="top", ha="left",
+                    bbox=dict(boxstyle="round,pad=0.2", fc="#e1f5fe", ec="#0288d1", alpha=0.92)
+                )
+                lbl_ss_f2 = True
 
         ax6.set_ylim(2, y_obergrenze)
         ax6.set_title(
