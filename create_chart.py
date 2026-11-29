@@ -726,8 +726,10 @@ from datetime import timedelta
 
 def _berechne_sonnenzeiten_juliusruh(datum_tag, lat=54.63, lon=13.38):
     """Liefert (sunrise_dt, solar_noon_dt, sunset_dt) als naive datetimes in Europe/Berlin."""
-    n = datum_tag.timetuple().tm_yday
-    offset_h = datum_tag.replace(tzinfo=ZoneInfo("Europe/Berlin")).utcoffset().total_seconds() / 3600.0
+    tag_date = datum_tag.date() if isinstance(datum_tag, datetime) else datum_tag
+    n = tag_date.timetuple().tm_yday
+    dt_mittag_berlin = datetime(tag_date.year, tag_date.month, tag_date.day, 12, 0, tzinfo=ZoneInfo("Europe/Berlin"))
+    offset_h = dt_mittag_berlin.utcoffset().total_seconds() / 3600.0
 
     gamma = (2.0 * np.pi / 365.0) * (n - 1)
     eqtime = 229.18 * (
@@ -747,7 +749,54 @@ def _berechne_sonnenzeiten_juliusruh(datum_tag, lat=54.63, lon=13.38):
         + 0.001480 * np.sin(3 * gamma)
     )
 
-    basis = datetime(datum_tag.year, datum_tag.month, datum_tag.day)
+    basis = datetime(tag_date.year, tag_date.month, tag_date.day)
+    noon_min = (720.0 - 4.0 * lon - eqtime + offset_h * 60.0) % 1440.0
+    solar_noon_dt = basis + timedelta(minutes=float(noon_min))
+
+    lat_rad = np.radians(lat)
+    zenith_rad = np.radians(90.833)
+    cos_ha = (
+        np.cos(zenith_rad) / (np.cos(lat_rad) * np.cos(decl))
+        - np.tan(lat_rad) * np.tan(decl)
+    )
+
+    sunrise_dt = None
+    sunset_dt = None
+    if -1.0 <= cos_ha <= 1.0:
+        ha_deg = np.degrees(np.arccos(cos_ha))
+        sunrise_min = (720.0 - 4.0 * (lon + ha_deg) - eqtime + offset_h * 60.0) % 1440.0
+        sunset_min = (720.0 - 4.0 * (lon - ha_deg) - eqtime + offset_h * 60.0) % 1440.0
+        sunrise_dt = basis + timedelta(minutes=float(sunrise_min))
+        sunset_dt = basis + timedelta(minutes=float(sunset_min))
+
+    return sunrise_dt, solar_noon_dt, sunset_dtfrom datetime import timedelta
+
+def _berechne_sonnenzeiten_juliusruh(datum_tag, lat=54.63, lon=13.38):
+    """Liefert (sunrise_dt, solar_noon_dt, sunset_dt) als naive datetimes in Europe/Berlin."""
+    tag_date = datum_tag.date() if isinstance(datum_tag, datetime) else datum_tag
+    n = tag_date.timetuple().tm_yday
+    dt_mittag_berlin = datetime(tag_date.year, tag_date.month, tag_date.day, 12, 0, tzinfo=ZoneInfo("Europe/Berlin"))
+    offset_h = dt_mittag_berlin.utcoffset().total_seconds() / 3600.0
+
+    gamma = (2.0 * np.pi / 365.0) * (n - 1)
+    eqtime = 229.18 * (
+        0.000075
+        + 0.001868 * np.cos(gamma)
+        - 0.032077 * np.sin(gamma)
+        - 0.014615 * np.cos(2 * gamma)
+        - 0.040849 * np.sin(2 * gamma)
+    )
+    decl = (
+        0.006918
+        - 0.399912 * np.cos(gamma)
+        + 0.070257 * np.sin(gamma)
+        - 0.006758 * np.cos(2 * gamma)
+        + 0.000907 * np.sin(2 * gamma)
+        - 0.002697 * np.cos(3 * gamma)
+        + 0.001480 * np.sin(3 * gamma)
+    )
+
+    basis = datetime(tag_date.year, tag_date.month, tag_date.day)
     noon_min = (720.0 - 4.0 * lon - eqtime + offset_h * 60.0) % 1440.0
     solar_noon_dt = basis + timedelta(minutes=float(noon_min))
 
