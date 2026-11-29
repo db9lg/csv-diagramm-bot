@@ -994,8 +994,8 @@ except Exception as e:
     print("Hinweis Juliusruh-Verlauf:", e)
     traceback.print_exc()
 
-# 2c. EUROPA-MUFD-KARTE AUS IONOSONDEN-MESSWERTEN
-europa_mufd_karte_html = ""
+# 2c. EUROPA-MUFD-KARTE AUS IONOSONDEN-MESSWERTEN (FÜR EINBINDUNG UNTER JULIUSRUH-DIAGRAMM)
+europa_mufd_card_html = ""
 try:
     with open("ionosonden.json", "r", encoding="utf-8") as f_karte:
         sonden_karte_daten = json.load(f_karte)
@@ -1170,9 +1170,8 @@ try:
         plt.tight_layout(rect=[0, 0.03, 1, 1])
         plt.savefig("europa_mufd_karte.png")
         plt.close(fig_eu)
-        europa_mufd_karte_html = (
-            '<div id="europa-mufd" class="card">'
-            '<div class="card-head"><h2>Europa – MUFD-Karte (Ionosonden-Messwerte &amp; IDW-Näherung)</h2><a href="#top">&uarr; Nach oben</a></div>'
+        europa_mufd_card_html = (
+            '<div style="margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid #eef2f6;">'
             '<img src="europa_mufd_karte.png" alt="Europa MUFD-Karte aus Ionosonden-Messwerten">'
             '</div>'
         )
@@ -1237,10 +1236,10 @@ try:
     if karten_sonden:
         ionosonden_block_html = (
             '<div id="europa-sonden" class="card">'
-            '<div class="card-head"><h2>Europäische Ionosonden – Live-MUF(3000) &amp; 24h-Verlauf (Juliusruh)</h2><a href="#top">&uarr; Nach oben</a></div>'
+            '<div class="card-head"><h2>Europäische Ionosonden – Live-MUF(3000), 24h-Verlauf &amp; Europa-Karte</h2><a href="#top">&uarr; Nach oben</a></div>'
             '<div style="display: flex; flex-wrap: wrap; gap: 0.75rem;">'
             + "".join(karten_sonden) +
-            '</div>' + juliusruh_card_html + '</div>'
+            '</div>' + juliusruh_card_html + europa_mufd_card_html + '</div>'
         )
 
 except Exception as e:
@@ -1438,8 +1437,7 @@ html_teile = [
     '</div>',
     '<nav class="toc-bar"><strong>Schnellwahl:</strong>',
     '<a href="#baender">Bandprognose</a>',
-    '<a href="#europa-mufd">MUFD-Karte Europa</a>',
-    '<a href="#europa-sonden">Ionosonden Europa</a>',
+    '<a href="#europa-sonden">Ionosonden &amp; MUFD-Karte</a>',
     '<a href="#skip-rechner">Tote Zone / Sprung</a>',
     '<a href="#f107-30d">F10.7 (30 Tage)</a>',
     '<a href="#weltraum-30d">SN &amp; Ap (30 Tage)</a>',
@@ -1452,7 +1450,6 @@ html_teile = [
     '<a href="#k9la-stoerungen">K9LA Störtage</a>',
     '</nav>',
     f'<div id="baender" class="band-grid">{band_karten_html}</div>',
-    europa_mufd_karte_html,
     ionosonden_block_html,
     skip_rechner_html,
     '<div id="f107-30d" class="card"><div class="card-head"><h2>1. Solar Flux Index F10.7 – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="sfu_30tage.png" alt="Solar Flux F10.7 der letzten 30 Tage"></div>',
