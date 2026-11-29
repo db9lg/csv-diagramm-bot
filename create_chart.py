@@ -897,17 +897,17 @@ try:
                     ax6.axvspan(
                         span_start, span_end,
                         color="#fff3cd", alpha=0.35, zorder=0,
-                        label="Tageslicht (SR–SS)" if not lbl_tag else None
+                        label="Tageslicht am Boden (SR–SS, kein F-Schicht-Treiber)" if not lbl_tag else None
                     )
                     lbl_tag = True
 
             if sr_dt is not None and x_min <= sr_dt <= x_max:
                 ax6.axvline(
                     sr_dt, color="#e67e22", linestyle="--", linewidth=1.3, alpha=0.9,
-                    label="Sonnenaufgang (Juliusruh)" if not lbl_sr else None
+                    label="Sonnenaufgang Boden (Juliusruh)" if not lbl_sr else None
                 )
                 ax6.text(
-                    sr_dt, y_obergrenze * 0.95, f" SR {sr_dt.strftime('%H:%M')}",
+                    sr_dt, y_obergrenze * 0.96, f" SR Boden {sr_dt.strftime('%H:%M')}",
                     color="#b85d00", fontsize=8, fontweight="bold", va="top", ha="left",
                     bbox=dict(boxstyle="round,pad=0.2", fc="#fff8e7", ec="#e67e22", alpha=0.9)
                 )
@@ -916,10 +916,10 @@ try:
             if noon_dt is not None and x_min <= noon_dt <= x_max:
                 ax6.axvline(
                     noon_dt, color="#d4ac0d", linestyle="-.", linewidth=1.3, alpha=0.9,
-                    label="High Noon (Kulmination)" if not lbl_noon else None
+                    label="High Noon / Kulmination (Juliusruh)" if not lbl_noon else None
                 )
                 ax6.text(
-                    noon_dt, y_obergrenze * 0.86, f" Noon {noon_dt.strftime('%H:%M')}",
+                    noon_dt, y_obergrenze * 0.62, f" Noon {noon_dt.strftime('%H:%M')}",
                     color="#7d6608", fontsize=8, fontweight="bold", va="top", ha="left",
                     bbox=dict(boxstyle="round,pad=0.2", fc="#fef9e7", ec="#d4ac0d", alpha=0.9)
                 )
@@ -928,10 +928,10 @@ try:
             if ss_dt is not None and x_min <= ss_dt <= x_max:
                 ax6.axvline(
                     ss_dt, color="#6c3483", linestyle="--", linewidth=1.3, alpha=0.9,
-                    label="Sonnenuntergang (Juliusruh)" if not lbl_ss else None
+                    label="Sonnenuntergang Boden (Juliusruh)" if not lbl_ss else None
                 )
                 ax6.text(
-                    ss_dt, y_obergrenze * 0.95, f" SS {ss_dt.strftime('%H:%M')}",
+                    ss_dt, y_obergrenze * 0.96, f" SS Boden {ss_dt.strftime('%H:%M')}",
                     color="#512e5f", fontsize=8, fontweight="bold", va="top", ha="left",
                     bbox=dict(boxstyle="round,pad=0.2", fc="#f5eef8", ec="#6c3483", alpha=0.9)
                 )
