@@ -832,7 +832,7 @@ html_teile = [
     '.status-bar{display:flex;flex-wrap:wrap;gap:1rem;background:#eef4fa;border-left:4px solid #1f4e78;padding:.9rem 1.2rem;border-radius:6px;margin-bottom:1rem;font-size:.95rem}',
     '.status-item{margin-right:1.5rem}',
     '.toc-bar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;background:#fff;border:1px solid #dcdcdc;padding:.75rem 1rem;border-radius:6px;margin-bottom:1.5rem;font-size:.88rem}',
-    '.toc-bar strong{color:#1f4e78;margin-right:.4rem}',
+    '.toc-bar strong{color:#1f4e78;width:100%;margin-bottom:.25rem;font-size:.95rem}',
     '.toc-bar a{text-decoration:none;background:#eef4fa;color:#1f4e78;padding:.3rem .65rem;border-radius:4px;border:1px solid #cdddec;font-weight:500}',
     '.toc-bar a:hover{background:#1f4e78;color:#fff}',
     '.band-grid{display:flex;flex-wrap:wrap;gap:.9rem;margin-bottom:2rem}',
