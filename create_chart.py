@@ -827,12 +827,19 @@ jetzt_de = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M U
 html_teile = [
     '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">',
     '<title>Solar Flux &amp; Weltraumwetter – Observatorium Wettzell &amp; GFZ Potsdam</title>',
-    '<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;max-width:1120px;margin:2rem auto;padding:0 1rem;color:#222;background:#f8f9fa}',
+    '<style>html{scroll-behavior:smooth}body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;max-width:1120px;margin:2rem auto;padding:0 1rem;color:#222;background:#f8f9fa}',
     'h1{font-size:1.65rem;color:#1f4e78;margin-bottom:.3rem}p.subtitle{color:#555;margin-top:0;margin-bottom:1.2rem}',
-    '.status-bar{display:flex;flex-wrap:wrap;gap:1rem;background:#eef4fa;border-left:4px solid #1f4e78;padding:.9rem 1.2rem;border-radius:6px;margin-bottom:1.2rem;font-size:.95rem}',
-    '.status-item{margin-right:1.5rem}.band-grid{display:flex;flex-wrap:wrap;gap:.9rem;margin-bottom:2rem}',
-    '.card{background:#fff;border:1px solid #e0e0e0;border-radius:8px;padding:1.2rem;margin-bottom:2rem;box-shadow:0 2px 4px rgba(0,0,0,.04)}',
-    '.card img{max-width:100%;height:auto;display:block;margin:0 auto}footer{font-size:.85rem;color:#666;text-align:center;margin-top:2rem}</style></head><body>',
+    '.status-bar{display:flex;flex-wrap:wrap;gap:1rem;background:#eef4fa;border-left:4px solid #1f4e78;padding:.9rem 1.2rem;border-radius:6px;margin-bottom:1rem;font-size:.95rem}',
+    '.status-item{margin-right:1.5rem}',
+    '.toc-bar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;background:#fff;border:1px solid #dcdcdc;padding:.75rem 1rem;border-radius:6px;margin-bottom:1.5rem;font-size:.88rem}',
+    '.toc-bar strong{color:#1f4e78;margin-right:.4rem}',
+    '.toc-bar a{text-decoration:none;background:#eef4fa;color:#1f4e78;padding:.3rem .65rem;border-radius:4px;border:1px solid #cdddec;font-weight:500}',
+    '.toc-bar a:hover{background:#1f4e78;color:#fff}',
+    '.band-grid{display:flex;flex-wrap:wrap;gap:.9rem;margin-bottom:2rem}',
+    '.card{background:#fff;border:1px solid #e0e0e0;border-radius:8px;padding:1.2rem;margin-bottom:2rem;box-shadow:0 2px 4px rgba(0,0,0,.04);scroll-margin-top:1rem}',
+    '.card-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:.6rem;font-size:.85rem;color:#666}',
+    '.card-head a{color:#1f4e78;text-decoration:none;font-weight:500}',
+    '.card img{max-width:100%;height:auto;display:block;margin:0 auto}footer{font-size:.85rem;color:#666;text-align:center;margin-top:2rem}</style></head><body id="top">',
     '<h1>Solarer Radiofluss F10.7 &amp; Weltraumwetter</h1>',
     '<p class="subtitle">Automatisch aktualisierte Auswertung – Geodätisches Observatorium Wettzell (BKG) &amp; GFZ Potsdam</p>',
     '<div class="status-bar">',
@@ -843,19 +850,37 @@ html_teile = [
     ionosonden_html,
     flare_status_html,
     '</div>',
-    f'<div class="band-grid">{band_karten_html}</div>',
-    juliusruh_card_html,
-    '<div class="card"><img src="sfu_30tage.png" alt="Solar Flux F10.7 der letzten 30 Tage"></div>',
-    '<div class="card"><img src="weltraumwetter_30tage.png" alt="Sonnenfleckenzahl und Geomagnetischer Ap-Index der letzten 30 Tage"></div>',
-    '<div class="card"><img src="kp_index_30tage.png" alt="Planetarer Kp-Index der letzten 30 Tage"></div>',
-    '<div class="card"><img src="solar_flares_7tage.png" alt="Solar Flares und GOES Röntgenfluss der letzten 7 Tage"></div>',
-    '<div class="card"><img src="sfu_gesamt_auswertung.png" alt="Solar Flux F10.7 Gesamtauswertung seit 01.01.2024"></div>',
-    '<div class="card"><img src="sfu_zyklen_1947.png" alt="Historischer Solar Flux F10.7 seit 1947"></div>',
-    '<div class="card"><img src="k9la_zyklus_vergleich.png" alt="K9LA Zyklusvergleich – Zyklus 25 vs. Zyklus 23 und 24"></div>',
-    '<div class="card"><img src="k9la_zyklus_stoerungen.png" alt="K9LA Analyse – Sonnenzyklus 25 und geomagnetische Störtage"></div>',
+    '<nav class="toc-bar"><strong>Schnellwahl:</strong>',
+    '<a href="#baender">Bandprognose</a>',
+    '<a href="#juliusruh">MUF 24h (Juliusruh)</a>',
+    '<a href="#f107-30d">F10.7 (30 Tage)</a>',
+    '<a href="#weltraum-30d">SN &amp; Ap (30 Tage)</a>',
+    '<a href="#kp-30d">Kp-Index (3h / 30d)</a>',
+    '<a href="#flares-7d">Solar Flares (7d)</a>',
+    '<a href="#gesamt-2024">Auswertung ab 2024</a>',
+    '<a href="#zyklen-1947">Zyklen seit 1947</a>',
+    '<a href="#k9la-vergleich">K9LA Zyklusvergleich</a>',
+    '<a href="#k9la-stoerungen">K9LA Störtage</a>',
+    '</nav>',
+    f'<div id="baender" class="band-grid">{band_karten_html}</div>',
+    f'<div id="juliusruh">{juliusruh_card_html}</div>',
+    '<div id="f107-30d" class="card"><div class="card-head"><span>1. Solar Flux F10.7 (Letzte 30 Tage)</span><a href="#top">&uarr; Nach oben</a></div><img src="sfu_30tage.png" alt="Solar Flux F10.7 der letzten 30 Tage"></div>',
+    '<div id="weltraum-30d" class="card"><div class="card-head"><span>2. Sonnenfleckenzahl &amp; Ap-Index (Letzte 30 Tage)</span><a href="#top">&uarr; Nach oben</a></div><img src="weltraumwetter_30tage.png" alt="Sonnenfleckenzahl und Geomagnetischer Ap-Index der letzten 30 Tage"></div>',
+    '<div id="kp-30d" class="card"><div class="card-head"><span>3. Planetarer Kp-Index (3-Stunden-Intervalle, 30 Tage)</span><a href="#top">&uarr; Nach oben</a></div><img src="kp_index_30tage.png" alt="Planetarer Kp-Index der letzten 30 Tage"></div>',
+    '<div id="flares-7d" class="card"><div class="card-head"><span>4. Solar Flares / GOES Röntgenfluss (Letzte 7 Tage)</span><a href="#top">&uarr; Nach oben</a></div><img src="solar_flares_7tage.png" alt="Solar Flares und GOES Röntgenfluss der letzten 7 Tage"></div>',
+    '<div id="gesamt-2024" class="card"><div class="card-head"><span>5. Gesamtauswertung Solar Flux F10.7 ab 2024</span><a href="#top">&uarr; Nach oben</a></div><img src="sfu_gesamt_auswertung.png" alt="Solar Flux F10.7 Gesamtauswertung seit 01.01.2024"></div>',
+    '<div id="zyklen-1947" class="card"><div class="card-head"><span>6. Historische Sonnenzyklen 18 bis 25 (seit 1947)</span><a href="#top">&uarr; Nach oben</a></div><img src="sfu_zyklen_1947.png" alt="Historischer Solar Flux F10.7 seit 1947"></div>',
+    '<div id="k9la-vergleich" class="card"><div class="card-head"><span>7. K9LA-Zyklusvergleich (Zyklus 25 vs. 23 &amp; 24)</span><a href="#top">&uarr; Nach oben</a></div><img src="k9la_zyklus_vergleich.png" alt="K9LA Zyklusvergleich"></div>',
+    '<div id="k9la-stoerungen" class="card"><div class="card-head"><span>8. K9LA-Analyse: Zyklus 25 &amp; Geomagnetische Störtage</span><a href="#top">&uarr; Nach oben</a></div><img src="k9la_zyklus_stoerungen.png" alt="K9LA Zyklus 25 und Störtage"></div>',
     '<footer>Quellen: BKG Observatorium Wettzell, GFZ Potsdam, NOAA SWPC (GOES) &amp; KC2G Ionosonden (Dourbes &amp; Juliusruh)</footer>',
     '</body></html>'
 ]
+
+with open("index.html", "w", encoding="utf-8") as f:
+    f.write("\n".join(html_teile))
+
+print("Alle Diagramme, Inhaltsverzeichnis und index.html wurden erfolgreich erstellt!")
+
 
 with open("index.html", "w", encoding="utf-8") as f:
     f.write("\n".join(html_teile))
