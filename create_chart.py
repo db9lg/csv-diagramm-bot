@@ -1106,9 +1106,3 @@ with open("index.html", "w", encoding="utf-8") as f:
     f.write("\n".join(html_teile))
 
 print("Alle Diagramme, Inhaltsverzeichnis und index.html wurden erfolgreich erstellt!")
-
-
-with open("index.html", "w", encoding="utf-8") as f:
-    f.write("\n".join(html_teile))
-
-print("Alle Diagramme, Tag/Nacht-Bandprognose und index.html wurden erfolgreich erstellt!")
