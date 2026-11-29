@@ -204,6 +204,41 @@ df_gfz = pd.DataFrame(gfz_rows)
 df_gfz["date"] = pd.to_datetime(df_gfz["date"], errors="coerce")
 df_gfz = df_gfz.dropna(subset=["date"])
 
+# ==============================================================================
+# 2b. TAGESAKTUELLE GFZ-F10.7-WERTE AN WETTZELL ANHÄNGEN (FÜR WOCHENEND-NACHLAUF)
+# ==============================================================================
+df_gfz_sfu_neu = df_gfz[(df_gfz["sfu"] > 50) & (df_gfz["sfu"] < 600) & (df_gfz["date"] > letztes_datum)][["date", "sfu"]].copy()
+
+if not df_gfz_sfu_neu.empty:
+    df_daily = pd.concat([df_daily, df_gfz_sfu_neu], ignore_index=True).sort_values("date").reset_index(drop=True)
+    letztes_datum = df_daily["date"].max()
+    aktueller_sfu = float(df_daily.loc[df_daily["date"] == letztes_datum, "sfu"].mean())
+    f107_quelle_hinweis = "GFZ / Penticton"
+else:
+    f107_quelle_hinweis = "BKG Wettzell"
+
+# DIAGRAMM 1 (30 Tage) mit den tagesaktuellen Werten neu zeichnen
+start_30 = letztes_datum - pd.Timedelta(days=29)
+df_30 = df_daily[df_daily["date"] >= start_30]
+
+fig1, ax = plt.subplots(figsize=(10, 5), dpi=150)
+ax.plot(df_30["date"], df_30["sfu"], marker="o", linestyle="-", linewidth=2, markersize=5, color="#1f77b4")
+ax.set_title(
+    f"Solar Flux Index (F10.7) – Letzte 30 Tage (Stand: {letztes_datum.strftime('%d.%m.%Y')})",
+    fontsize=13, fontweight="bold", pad=12
+)
+ax.set_xlabel("Datum (UTC)", fontsize=10)
+ax.set_ylabel("Solar Flux Density [sfu]", fontsize=10)
+ax.xaxis.set_major_formatter(mdates.DateFormatter("%d.%m."))
+ax.xaxis.set_major_locator(mdates.DayLocator(interval=3))
+plt.xticks(rotation=45)
+ax.grid(True, linestyle="--", alpha=0.5)
+ax.spines["top"].set_visible(False)
+ax.spines["right"].set_visible(False)
+plt.tight_layout()
+plt.savefig("sfu_30tage.png")
+plt.close(fig1)
+
 # DIAGRAMM 3: Historische Sonnenzyklen seit 1947
 df_hist_sfu = df_gfz[(df_gfz["sfu"] > 50) & (df_gfz["sfu"] < 600)][["date", "sfu"]].copy()
 df_all_hist = pd.concat([df_hist_sfu, df_daily[["date", "sfu"]]], ignore_index=True)
@@ -280,12 +315,15 @@ try:
             fof2 = eintrag.get("fof2")   # Kritische Frequenz foF2 in MHz
             zeit = eintrag.get("time", "")
             if mufd is not None and fof2 is not None:
-                zeit_kurz = zeit[11:16] + " UTC" if len(zeit) >= 16 else ""
-                gefundene_sonden.append(
-                    f'<div class="status-item"><strong>Ionosonde {gesuchte_codes.get(code)}:</strong> '
-                    f'MUF(3000) = <strong>{float(mufd):.1f} MHz</strong> '
-                    f'(f₀F₂: {float(fof2):.1f} MHz, {zeit_kurz})</div>'
-                )
+                muf_val = float(mufd)
+                fof2_val = float(fof2)
+                if 1.0 <= fof2_val <= 16.0 and 2.0 <= muf_val <= 50.0:
+                    zeit_kurz = zeit[11:16] + " UTC" if len(zeit) >= 16 else ""
+                    gefundene_sonden.append(
+                        f'<div class="status-item"><strong>Ionosonde {gesuchte_codes.get(code)}:</strong> '
+                        f'MUF(3000) = <strong>{muf_val:.1f} MHz</strong> '
+                        f'(f₀F₂: {fof2_val:.1f} MHz, {zeit_kurz})</div>'
+                    )
 
     if gefundene_sonden:
         ionosonden_html = "\n    ".join(gefundene_sonden)
@@ -794,7 +832,7 @@ html_inhalt = f"""<!DOCTYPE html>
 
   <div class="status-bar">
     <div class="status-item"><strong>Letzte Aktualisierung:</strong> {jetzt_de}</div>
-    <div class="status-item"><strong>Aktueller F10.7 ({letztes_datum.strftime('%d.%m.')}):</strong> {aktueller_sfu:.1f} sfu</div>
+    <div class="status-item"><strong>Aktueller F10.7 ({letztes_datum.strftime('%d.%m.')} – {f107_quelle_hinweis}):</strong> {aktueller_sfu:.1f} sfu</div>
     <div class="status-item"><strong>Sonnenflecken (SN):</strong> {aktueller_sn}</div>
     <div class="status-item"><strong>Ap-Index:</strong> {aktueller_ap}</div>
     {ionosonden_html}
