@@ -877,6 +877,101 @@ try:
 except Exception as e:
     print("Hinweis Europa-Ionosonden:", e)
 
+# 3b. TOTE-ZONE- & SPRUNGDISTANZ-RECHNER (AUS LIVE-IONOSONDEN MITTELEUROPA)
+skip_rechner_html = ""
+try:
+    mitteleuropa_codes = ["JR055", "PQ052", "DB049", "RL052"]
+    fof2_liste = []
+    muf_liste = []
+
+    for c in mitteleuropa_codes:
+        e = sonden_map.get(c)
+        if e and e.get("fof2") is not None and e.get("mufd") is not None:
+            fv = float(e.get("fof2"))
+            mv = float(e.get("mufd"))
+            if 1.5 <= fv <= 16.0 and 3.0 <= mv <= 45.0:
+                fof2_liste.append(fv)
+                muf_liste.append(mv)
+
+    if fof2_liste and muf_liste:
+        fof2_ref = float(np.mean(fof2_liste))
+        muf_ref = float(np.mean(muf_liste))
+        m_faktor = max(2.6, min(4.0, muf_ref / fof2_ref))
+        # Effektive F2-Reflexionshoehe aus M(3000)F2 abschaetzen (ca. 240 - 380 km)
+        h_f2 = max(230.0, min(390.0, 1490.0 / m_faktor - 176.0))
+        r_erde = 6371.0
+
+        baender_calc = [
+            ("10m", 28.2),
+            ("12m", 24.9),
+            ("15m", 21.1),
+            ("17m", 18.1),
+            ("20m", 14.1),
+            ("30m", 10.1),
+            ("40m", 7.1),
+        ]
+
+        zeilen_html = []
+        for b_name, freq_mhz in baender_calc:
+            if freq_mhz <= fof2_ref:
+                tote_zone_str = "0 km (Keine Tote Zone)"
+                ziel_str = "NVIS &amp; Nahbereich (DL komplett offen) + EU"
+                status_badge = '<span style="background:#d1e7dd;color:#0f5132;padding:2px 7px;border-radius:4px;font-weight:bold;">Steilstrahlung + DX</span>'
+            elif freq_mhz <= muf_ref * 1.05:
+                # Minimaler Einfallswinkel phi aus sec(phi) = freq / fof2
+                cos_phi = min(0.999, fof2_ref / freq_mhz)
+                sin_phi = np.sqrt(1.0 - cos_phi ** 2)
+                tan_phi = sin_phi / cos_phi
+                # Naeherung der Bodenentfernung fuer Single-Hop
+                skip_km = int(round((2.0 * h_f2 * tan_phi) / 50.0) * 50)
+                skip_km = max(150, min(3200, skip_km))
+
+                if skip_km < 500:
+                    ziel_str = "Fast ganz DL &amp; Nachbarländer (ab ~" + f"{skip_km} km)"
+                elif skip_km < 1100:
+                    ziel_str = "Europa-DX (Italien, UK, Skandinavien, Balkan)"
+                elif skip_km < 1900:
+                    ziel_str = "Rand-Europa (Spanien, Griechenland, Nordkap, Nahost)"
+                else:
+                    ziel_str = "Weit-DX / Multi-Hop (Übersee, Afrika, Asien, USA)"
+
+                tote_zone_str = f"ca. {skip_km:,} km".replace(",", ".")
+                status_badge = '<span style="background:#eef4fa;color:#1f4e78;padding:2px 7px;border-radius:4px;font-weight:bold;">Offen (Sprung)</span>'
+            else:
+                tote_zone_str = "&gt; 3.500 km / Zu"
+                ziel_str = "Oberhalb MUF (Nur Sporadic-E / TEP / Transäquatorial)"
+                status_badge = '<span style="background:#f1f3f5;color:#555;padding:2px 7px;border-radius:4px;">Meist geschlossen</span>'
+
+            zeilen_html.append(
+                f'<tr style="border-bottom:1px solid #eef2f6;">'
+                f'<td style="padding:0.55rem 0.6rem;font-weight:bold;color:#1f4e78;">{b_name} ({freq_mhz:.1f} MHz)</td>'
+                f'<td style="padding:0.55rem 0.6rem;">{status_badge}</td>'
+                f'<td style="padding:0.55rem 0.6rem;font-weight:bold;">{tote_zone_str}</td>'
+                f'<td style="padding:0.55rem 0.6rem;color:#333;">{ziel_str}</td>'
+                f'</tr>'
+            )
+
+        skip_rechner_html = (
+            '<div id="skip-rechner" class="card">'
+            '<div class="card-head"><h2>Live-Sprungdistanz &amp; Tote Zone (Mitteleuropa)</h2><a href="#top">&uarr; Nach oben</a></div>'
+            f'<p style="margin-top:0;margin-bottom:0.8rem;font-size:0.88rem;color:#555;">'
+            f'Berechnet aus aktuellen Ionosonden-Mittelwerten (Mitteleuropa): <strong>f₀F₂ = {fof2_ref:.1f} MHz</strong> | '
+            f'<strong>MUF(3000) = {muf_ref:.1f} MHz</strong> | M-Faktor = {m_faktor:.2f} (F₂-Höhe ca. {h_f2:.0f} km)</p>'
+            '<div style="overflow-x:auto;">'
+            '<table style="width:100%;border-collapse:collapse;font-size:0.9rem;text-align:left;">'
+            '<thead><tr style="background:#eef4fa;color:#1f4e78;border-bottom:2px solid #cdddec;">'
+            '<th style="padding:0.55rem 0.6rem;">Band</th>'
+            '<th style="padding:0.55rem 0.6rem;">Status</th>'
+            '<th style="padding:0.55rem 0.6rem;">Tote Zone (Skip)</th>'
+            '<th style="padding:0.55rem 0.6rem;">Erreichbare Zielregionen (ab DL)</th>'
+            '</tr></thead><tbody>'
+            + "".join(zeilen_html) +
+            '</tbody></table></div></div>'
+        )
+
+except Exception as e:
+    print("Hinweis Skip-Rechner:", e)
+
 def bewerte_baender_tag_nacht(sfu, ap):
     if ap >= 30:
         b10_tag = ("Gestört / Zu", "#f8d7da", "#842029")
@@ -979,6 +1074,7 @@ html_teile = [
     '<nav class="toc-bar"><strong>Schnellwahl:</strong>',
     '<a href="#baender">Bandprognose</a>',
     '<a href="#europa-sonden">Ionosonden Europa</a>',
+    '<a href="#skip-rechner">Tote Zone / Sprung</a>',
     '<a href="#juliusruh">MUF 24h (Juliusruh)</a>',
     '<a href="#f107-30d">F10.7 (30 Tage)</a>',
     '<a href="#weltraum-30d">SN &amp; Ap (30 Tage)</a>',
@@ -992,6 +1088,7 @@ html_teile = [
     '</nav>',
     f'<div id="baender" class="band-grid">{band_karten_html}</div>',
     ionosonden_block_html,
+    skip_rechner_html,
     '<div id="f107-30d" class="card"><div class="card-head"><h2>1. Solar Flux Index F10.7 – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="sfu_30tage.png" alt="Solar Flux F10.7 der letzten 30 Tage"></div>',
     '<div id="weltraum-30d" class="card"><div class="card-head"><h2>2. Sonnenfleckenzahl (SN) &amp; Ap-Index – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="weltraumwetter_30tage.png" alt="Sonnenfleckenzahl und Geomagnetischer Ap-Index der letzten 30 Tage"></div>',
     '<div id="kp-30d" class="card"><div class="card-head"><h2>3. Planetarer Kp-Index (3-Stunden-Intervalle, 30 Tage)</h2><a href="#top">&uarr; Nach oben</a></div><img src="kp_index_30tage.png" alt="Planetarer Kp-Index der letzten 30 Tage"></div>',
