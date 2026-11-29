@@ -635,20 +635,29 @@ try:
         mag_raw = json.load(f_m)
 
     p_rows = []
-    if len(plasma_raw) > 1:
-        for row in plasma_raw:
-            if isinstance(row, list) and len(row) >= 3 and row != "time_tag":
+    for row in plasma_raw:
+        if isinstance(row, list) and len(row) >= 3:
+            r_copy = list(row)
+            t_val = r_copy.pop(0)
+            _ = r_copy.pop(0)
+            spd_val = r_copy.pop(0)
+            if t_val != "time_tag":
                 try:
-                    p_rows.append({"time": row, "speed": float(row)})
+                    p_rows.append({"time": t_val, "speed": float(spd_val)})
                 except (ValueError, TypeError):
                     pass
 
     m_rows = []
-    if len(mag_raw) > 1:
-        for row in mag_raw:
-            if isinstance(row, list) and len(row) >= 4 and row != "time_tag":
+    for row in mag_raw:
+        if isinstance(row, list) and len(row) >= 4:
+            r_copy = list(row)
+            t_val = r_copy.pop(0)
+            _ = r_copy.pop(0)
+            _ = r_copy.pop(0)
+            bz_val = r_copy.pop(0)
+            if t_val != "time_tag":
                 try:
-                    m_rows.append({"time": row, "bz": float(row)})
+                    m_rows.append({"time": t_val, "bz": float(bz_val)})
                 except (ValueError, TypeError):
                     pass
 
