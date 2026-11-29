@@ -814,39 +814,68 @@ try:
 except Exception as e:
     print("Hinweis Juliusruh-Verlauf:", e)
     
-# 3. LIVE-IONOSONDEN & BAND-PROGNOSE
-ionosonden_html = ""
+# 3. LIVE-IONOSONDEN EUROPA (EIGENER KARTEN-BLOCK)
+ionosonden_block_html = ""
 try:
     with open("ionosonden.json", "r", encoding="utf-8") as f:
         sonden_daten = json.load(f)
 
-    gesuchte_codes = {"DB049": "Dourbes (BE)", "JR055": "Juliusruh (Rügen)"}
-    gefundene_sonden = []
+    europa_sonden = [
+        ("JR055", "Juliusruh (DE)", "Nord / Ostsee"),
+        ("DB049", "Dourbes (BE)", "West / Benelux"),
+        ("PQ052", "Průhonice (CZ)", "Ost / Mitteleuropa"),
+        ("RL052", "Chilton (UK)", "Nordwest / Atlantik"),
+        ("RO041", "Rom (IT)", "Süd / Mittelmeer"),
+        ("EB040", "Roquetes (ES)", "Südwest / Iberien"),
+        ("VT139", "San Vito (IT)", "Südost / Balkan"),
+        ("SO166", "Sodankylä (FI)", "Polarregion / Nord"),
+    ]
 
+    sonden_map = {}
     for eintrag in sonden_daten:
-        st_info = eintrag.get("station", {})
-        code = st_info.get("code", "")
-        if code in gesuchte_codes:
-            mufd = eintrag.get("mufd")
-            fof2 = eintrag.get("fof2")
-            zeit = eintrag.get("time", "")
-            if mufd is not None and fof2 is not None:
-                muf_val = float(mufd)
-                fof2_val = float(fof2)
-                if 1.0 <= fof2_val <= 16.0 and 2.0 <= muf_val <= 50.0:
-                    zeit_kurz = zeit[11:16] + " UTC" if len(zeit) >= 16 else ""
-                    gefundene_sonden.append(
-                        f'<div class="status-item"><strong>Ionosonde {gesuchte_codes.get(code)}:</strong> '
-                        f'MUF(3000) = <strong>{muf_val:.1f} MHz</strong> '
-                        f'(f₀F₂: {fof2_val:.1f} MHz, {zeit_kurz})</div>'
-                    )
+        code = eintrag.get("station", {}).get("code", "")
+        if code:
+            sonden_map[code] = eintrag
 
-    if gefundene_sonden:
-        ionosonden_html = "\n    ".join(gefundene_sonden)
-    else:
-        ionosonden_html = '<div class="status-item"><strong>Ionosonden (DB049/JR055):</strong> Aktuell keine Live-Daten</div>'
+    karten_sonden = []
+    for code, name, richtung in europa_sonden:
+        eintrag = sonden_map.get(code)
+        if eintrag and eintrag.get("mufd") is not None and eintrag.get("fof2") is not None:
+            muf_val = float(eintrag.get("mufd"))
+            fof2_val = float(eintrag.get("fof2"))
+            zeit = eintrag.get("time", "")
+            if 1.0 <= fof2_val <= 16.0 and 2.0 <= muf_val <= 50.0:
+                zeit_kurz = zeit[11:16] + " UTC" if len(zeit) >= 16 else ""
+                if muf_val >= 21.0:
+                    muf_farbe = "#0f5132"
+                    muf_bg = "#d1e7dd"
+                elif muf_val >= 14.0:
+                    muf_farbe = "#1f4e78"
+                    muf_bg = "#eef4fa"
+                else:
+                    muf_farbe = "#41464b"
+                    muf_bg = "#f1f3f5"
+
+                karten_sonden.append(
+                    f'<div style="flex: 1 1 220px; border: 1px solid #dcdcdc; border-radius: 7px; padding: 0.65rem 0.85rem; background: #fafbfc;">'
+                    f'<div style="font-weight: bold; color: #1f4e78; font-size: 0.95rem;">{name}</div>'
+                    f'<div style="font-size: 0.78rem; color: #666; margin-bottom: 0.45rem;">{richtung} &bull; {code}</div>'
+                    f'<div style="background: {muf_bg}; color: {muf_farbe}; padding: 0.3rem 0.5rem; border-radius: 4px; font-weight: bold; font-size: 0.92rem; margin-bottom: 0.25rem;">'
+                    f'MUF(3000): {muf_val:.1f} MHz</div>'
+                    f'<div style="font-size: 0.8rem; color: #444;">f₀F₂: <strong>{fof2_val:.1f} MHz</strong> &bull; {zeit_kurz}</div>'
+                    f'</div>'
+                )
+
+    if karten_sonden:
+        ionosonden_block_html = (
+            '<div id="europa-sonden" class="card">'
+            '<div class="card-head"><h2>Europäische Ionosonden – Live-MUF(3000) &amp; f₀F₂</h2><a href="#top">&uarr; Nach oben</a></div>'
+            '<div style="display: flex; flex-wrap: wrap; gap: 0.75rem;">'
+            + "".join(karten_sonden) +
+            '</div></div>'
+        )
 except Exception as e:
-    print("Hinweis Ionosonden:", e)
+    print("Hinweis Europa-Ionosonden:", e)
 
 def bewerte_baender_tag_nacht(sfu, ap):
     if ap >= 30:
@@ -944,12 +973,12 @@ html_teile = [
     f'<div class="status-item"><strong>Aktueller F10.7 ({letztes_datum.strftime("%d.%m.")} – {f107_quelle_hinweis}):</strong> {aktueller_sfu:.1f} sfu</div>',
     f'<div class="status-item"><strong>Sonnenflecken (SN):</strong> {aktueller_sn}</div>',
     f'<div class="status-item"><strong>Ap-Index:</strong> {aktueller_ap}</div>',
-    ionosonden_html,
     flare_status_html,
     sonnenwind_status_html,
     '</div>',
     '<nav class="toc-bar"><strong>Schnellwahl:</strong>',
     '<a href="#baender">Bandprognose</a>',
+    '<a href="#europa-sonden">Ionosonden Europa</a>',
     '<a href="#juliusruh">MUF 24h (Juliusruh)</a>',
     '<a href="#f107-30d">F10.7 (30 Tage)</a>',
     '<a href="#weltraum-30d">SN &amp; Ap (30 Tage)</a>',
@@ -962,16 +991,17 @@ html_teile = [
     '<a href="#k9la-stoerungen">K9LA Störtage</a>',
     '</nav>',
     f'<div id="baender" class="band-grid">{band_karten_html}</div>',
+    ionosonden_block_html,
     f'<div id="juliusruh">{juliusruh_card_html}</div>',
     '<div id="f107-30d" class="card"><div class="card-head"><h2>1. Solar Flux Index F10.7 – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="sfu_30tage.png" alt="Solar Flux F10.7 der letzten 30 Tage"></div>',
     '<div id="weltraum-30d" class="card"><div class="card-head"><h2>2. Sonnenfleckenzahl (SN) &amp; Ap-Index – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="weltraumwetter_30tage.png" alt="Sonnenfleckenzahl und Geomagnetischer Ap-Index der letzten 30 Tage"></div>',
     '<div id="kp-30d" class="card"><div class="card-head"><h2>3. Planetarer Kp-Index (3-Stunden-Intervalle, 30 Tage)</h2><a href="#top">&uarr; Nach oben</a></div><img src="kp_index_30tage.png" alt="Planetarer Kp-Index der letzten 30 Tage"></div>',
     '<div id="flares-7d" class="card"><div class="card-head"><h2>4. Solar Flares / GOES Röntgenfluss – Letzte 7 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="solar_flares_7tage.png" alt="Solar Flares und GOES Röntgenfluss der letzten 7 Tage"></div>',
-    '<div id="sonnenwind-24h" class="card"><div class="card-head"><h2>Sonnenwind &amp; Magnetfeld Bz (L1-Frühwarnung, 24h)</h2><a href="#top">&uarr; Nach oben</a></div><img src="sonnenwind_24h.png" alt="DSCOVR Sonnenwind und Bz der letzten 24 Stunden"></div>',
-    '<div id="gesamt-2024" class="card"><div class="card-head"><h2>5. Gesamtauswertung Solar Flux F10.7 ab 2024</h2><a href="#top">&uarr; Nach oben</a></div><img src="sfu_gesamt_auswertung.png" alt="Solar Flux F10.7 Gesamtauswertung seit 01.01.2024"></div>',
-    '<div id="zyklen-1947" class="card"><div class="card-head"><h2>6. Historische Sonnenzyklen 18 bis 25 (seit 1947)</h2><a href="#top">&uarr; Nach oben</a></div><img src="sfu_zyklen_1947.png" alt="Historischer Solar Flux F10.7 seit 1947"></div>',
-    '<div id="k9la-vergleich" class="card"><div class="card-head"><h2>7. K9LA-Zyklusvergleich (Zyklus 25 vs. Zyklus 23 &amp; 24)</h2><a href="#top">&uarr; Nach oben</a></div><img src="k9la_zyklus_vergleich.png" alt="K9LA Zyklusvergleich"></div>',
-    '<div id="k9la-stoerungen" class="card"><div class="card-head"><h2>8. K9LA-Analyse: Zyklus 25 &amp; Geomagnetische Störtage</h2><a href="#top">&uarr; Nach oben</a></div><img src="k9la_zyklus_stoerungen.png" alt="K9LA Zyklus 25 und Störtage"></div>',
+    '<div id="sonnenwind-24h" class="card"><div class="card-head"><h2>5. Sonnenwind &amp; Magnetfeld Bz (L1-Frühwarnung, 24h)</h2><a href="#top">&uarr; Nach oben</a></div><img src="sonnenwind_24h.png" alt="DSCOVR Sonnenwind und Bz der letzten 24 Stunden"></div>',
+    '<div id="gesamt-2024" class="card"><div class="card-head"><h2>6. Gesamtauswertung Solar Flux F10.7 ab 2024</h2><a href="#top">&uarr; Nach oben</a></div><img src="sfu_gesamt_auswertung.png" alt="Solar Flux F10.7 Gesamtauswertung seit 01.01.2024"></div>',
+    '<div id="zyklen-1947" class="card"><div class="card-head"><h2>7. Historische Sonnenzyklen 18 bis 25 (seit 1947)</h2><a href="#top">&uarr; Nach oben</a></div><img src="sfu_zyklen_1947.png" alt="Historischer Solar Flux F10.7 seit 1947"></div>',
+    '<div id="k9la-vergleich" class="card"><div class="card-head"><h2>8. K9LA-Zyklusvergleich (Zyklus 25 vs. Zyklus 23 &amp; 24)</h2><a href="#top">&uarr; Nach oben</a></div><img src="k9la_zyklus_vergleich.png" alt="K9LA Zyklusvergleich"></div>',
+    '<div id="k9la-stoerungen" class="card"><div class="card-head"><h2>9. K9LA-Analyse: Zyklus 25 &amp; Geomagnetische Störtage</h2><a href="#top">&uarr; Nach oben</a></div><img src="k9la_zyklus_stoerungen.png" alt="K9LA Zyklus 25 und Störtage"></div>',
     '<footer>Quellen: BKG Observatorium Wettzell, GFZ Potsdam, NOAA SWPC (GOES) &amp; KC2G Ionosonden (Dourbes &amp; Juliusruh)</footer>',
     '</body></html>'
 ]
