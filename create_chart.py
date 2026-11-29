@@ -1180,7 +1180,6 @@ html_teile = [
     '<a href="#baender">Bandprognose</a>',
     '<a href="#europa-sonden">Ionosonden Europa</a>',
     '<a href="#skip-rechner">Tote Zone / Sprung</a>',
-    '<a href="#juliusruh">MUF 24h (Juliusruh)</a>',
     '<a href="#f107-30d">F10.7 (30 Tage)</a>',
     '<a href="#weltraum-30d">SN &amp; Ap (30 Tage)</a>',
     '<a href="#kp-30d">Kp-Index (3h / 30d)</a>',
@@ -1211,9 +1210,3 @@ with open("index.html", "w", encoding="utf-8") as f:
     f.write("\n".join(html_teile))
 
 print("Alle Diagramme, Inhaltsverzeichnis und index.html wurden erfolgreich erstellt!")
-
-
-with open("index.html", "w", encoding="utf-8") as f:
-    f.write("\n".join(html_teile))
-
-print("Alle Diagramme, Tag/Nacht-Bandprognose und index.html wurden erfolgreich erstellt!")
