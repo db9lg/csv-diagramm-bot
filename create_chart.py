@@ -1,13 +1,89 @@
 import json
 import os
+import struct
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
+from matplotlib.collections import LineCollection
 from matplotlib.colors import LinearSegmentedColormap, Normalize
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from datetime import timedelta
+
+
+def _lese_shp_linien_in_box(shp_pfad, lon_min, lon_max, lat_min, lat_max):
+    """Liest Polygone/Linien aus einer ESRI-.shp-Datei ohne externe GIS-Pakete."""
+    if not shp_pfad:
+        return []
+    shx_pfad = os.path.splitext(shp_pfad)[0] + ".shx"
+    if not (os.path.exists(shp_pfad) and os.path.exists(shx_pfad)):
+        return []
+
+    linien = []
+    with open(shp_pfad, "rb") as f_shp, open(shx_pfad, "rb") as f_shx:
+        shp_header = f_shp.read(100)
+        shx_header = f_shx.read(100)
+        if len(shp_header) < 100 or len(shx_header) < 100:
+            return []
+
+        shape_type = struct.unpack("<i", shp_header[32:36])[0]
+        if shape_type not in (3, 5, 13, 15, 23, 25):
+            return []
+
+        shx_data = f_shx.read()
+        anzahl_records = len(shx_data) // 8
+
+        for idx in range(anzahl_records):
+            offset_words, _ = struct.unpack(">ii", shx_data[idx * 8:(idx + 1) * 8])
+            byte_offset = offset_words * 2
+            if byte_offset + 8 > os.path.getsize(shp_pfad):
+                continue
+
+            f_shp.seek(byte_offset)
+            rec_header = f_shp.read(8)
+            if len(rec_header) < 8:
+                continue
+            _, content_words = struct.unpack(">ii", rec_header)
+            content_bytes = content_words * 2
+            if content_bytes < 4:
+                continue
+
+            body = f_shp.read(content_bytes)
+            rec_type = struct.unpack("<i", body[0:4])[0]
+            if rec_type == 0 or len(body) < 44:
+                continue
+
+            xmin, ymin, xmax, ymax = struct.unpack("<dddd", body[4:36])
+            if xmax < lon_min or xmin > lon_max or ymax < lat_min or ymin > lat_max:
+                continue
+
+            num_parts, num_points = struct.unpack("<ii", body[36:44])
+            if num_parts <= 0 or num_points <= 0:
+                continue
+
+            parts_start = 44
+            parts_end = parts_start + 4 * num_parts
+            points_start = parts_end
+            points_end = points_start + 16 * num_points
+            if points_end > len(body):
+                continue
+
+            parts = list(struct.unpack(f"<{num_parts}i", body[parts_start:parts_end]))
+            raw_pts = struct.unpack(f"<{2 * num_points}d", body[points_start:points_end])
+            xs = raw_pts[0::2]
+            ys = raw_pts[1::2]
+
+            for p_i, start_idx in enumerate(parts):
+                end_idx = parts[p_i + 1] if p_i + 1 < num_parts else num_points
+                if end_idx - start_idx >= 2:
+                    px = np.asarray(xs[start_idx:end_idx], dtype=float)
+                    py = np.asarray(ys[start_idx:end_idx], dtype=float)
+                    if np.any((px >= lon_min) & (px <= lon_max) & (py >= lat_min) & (py <= lat_max)):
+                        linien.append(np.column_stack([px, py]))
+
+    return linien
+
 
 # 1. WETTZELL-DATEN EINLESEN
 zeilen = []
@@ -995,7 +1071,7 @@ except Exception as e:
     print("Hinweis Juliusruh-Verlauf:", e)
     traceback.print_exc()
 
-# 2c. EUROPA-MUFD-KARTE AUS IONOSONDEN-MESSWERTEN (GEOJSON-/SHAPEFILES MIT FALLBACK)
+# 2c. EUROPA-MUFD-KARTE AUS IONOSONDEN-MESSWERTEN (SHAPEFILES MIT FALLBACK)
 europa_mufd_card_html = ""
 EUROPA_UMRISSE = [
     # Iberische Halbinsel (Spanien / Portugal)
@@ -1144,36 +1220,22 @@ try:
             shading="auto", cmap=cmap_eu, norm=norm_eu, alpha=0.75, zorder=1
         )
 
-        # Länderumrisse über GeoJSON / Shapefile laden, sonst Fallback auf eingebaute Umrisse
+        # Länderumrisse direkt aus Shapefile (.shp + .shx) lesen, sonst Fallback auf eingebaute Umrisse
         umrisse_quelle = "schematische Umrisse"
-        geodatei_kandidaten = [
-           "ne_50m_admin_0_countries.shp",
+        shp_kandidaten = [
+            "ne_50m_admin_0_countries.shp",
+            "ne_110m_admin_0_countries.shp",
         ]
-        geodatei_gefunden = next((p for p in geodatei_kandidaten if os.path.exists(p)), None)
+        shp_gefunden = next((p for p in shp_kandidaten if os.path.exists(p)), None)
+        shp_linien = _lese_shp_linien_in_box(shp_gefunden, lon_min, lon_max, lat_min, lat_max) if shp_gefunden else []
 
-        geodaten_gezeichnet = False
-        if geodatei_gefunden:
-            try:
-                import geopandas as gpd
-                gdf_eu = gpd.read_file(geodatei_gefunden)
-                if gdf_eu.crs is not None and gdf_eu.crs.to_epsg() != 4326:
-                    gdf_eu = gdf_eu.to_crs("EPSG:4326")
-                gdf_eu = gdf_eu.cx[lon_min:lon_max, lat_min:lat_max]
-                if not gdf_eu.empty:
-                    gdf_eu.plot(
-                        ax=ax_eu,
-                        facecolor="none",
-                        edgecolor="#2c3e50",
-                        linewidth=0.95,
-                        alpha=0.88,
-                        zorder=3,
-                    )
-                    geodaten_gezeichnet = True
-                    umrisse_quelle = os.path.basename(geodatei_gefunden)
-            except Exception as e_geo:
-                print("Hinweis GeoJSON/Shapefile-Umrisse (Fallback aktiv):", e_geo)
-
-        if not geodaten_gezeichnet:
+        if shp_linien:
+            lc_eu = LineCollection(shp_linien, colors="#2c3e50", linewidths=0.9, alpha=0.88, zorder=3)
+            ax_eu.add_collection(lc_eu)
+            umrisse_quelle = os.path.basename(shp_gefunden)
+        else:
+            if shp_gefunden:
+                print(f"Hinweis Shapefile-Umrisse: {shp_gefunden} nicht lesbar oder .shx fehlt (Fallback aktiv).")
             for poly in EUROPA_UMRISSE:
                 px = [pt[0] for pt in poly]
                 py = [pt[1] for pt in poly]
