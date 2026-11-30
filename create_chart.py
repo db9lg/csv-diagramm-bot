@@ -1585,7 +1585,149 @@ try:
                         max_band_num = zelle["band"].max()
                         top_band_lbl = band_namen_wspr.get(int(max_band_num), "20m")
                         aktive_baender_im_plot.add(top_band_lbl)
-                        farbe
+                        farbe = band_farben_wspr.get(top_band_lbl, "#1f4e78")
+                        n_spots = len(zelle)
+                        alpha_val = float(np.clip(0.55 + 0.35 * (np.log1p(n_spots) / np.log1p(25)), 0.55, 0.90))
+
+                        ax_rad.bar(
+                            theta_mitte, ring_breite,
+                            width=sektor_breite_rad, bottom=r_innen,
+                            color=farbe, alpha=alpha_val,
+                            edgecolor="#ffffff", linewidth=1.1,
+                            align="center", zorder=2
+                        )
+
+                        r_text = r_innen + ring_breite * 0.5
+                        ax_rad.text(
+                            theta_mitte, r_text,
+                            f"{top_band_lbl}\n({n_spots})",
+                            ha="center", va="center",
+                            fontsize=6.8, fontweight="bold", color="#ffffff",
+                            zorder=4
+                        )
+
+            ax_rad.set_ylim(0, max_rad_km)
+            ringe_500 = list(range(500, max_rad_km + 1, 500))
+            ax_rad.set_yticks(ringe_500)
+            ax_rad.set_yticklabels(
+                [f"{x:,} km".replace(",", ".") for x in ringe_500],
+                fontsize=7.8, color="#222222", fontweight="bold",
+                bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="#cbd5e1", alpha=0.85)
+            )
+            ax_rad.set_rlabel_position(15)
+
+            grenzen_deg = np.arange(15, 360, 30)
+            ax_rad.set_xticks(np.radians(grenzen_deg))
+            ax_rad.set_xticklabels([])
+            ax_rad.grid(True, linestyle="-", linewidth=0.7, color="#94a3b8", alpha=0.55, zorder=3)
+
+            richtung_zusatz = {
+                0: "N (0°)", 30: "30°", 60: "60°", 90: "O (90°)",
+                120: "120°", 150: "150°", 180: "S (180°)", 210: "210°",
+                240: "240°", 270: "W (270°)", 300: "300°", 330: "330°"
+            }
+            for w_deg in sektor_zentren_deg:
+                ax_rad.text(
+                    np.radians(w_deg), max_rad_km + 240,
+                    richtung_zusatz[int(w_deg)],
+                    ha="center", va="center",
+                    fontsize=9.2, fontweight="bold", color="#1f4e78",
+                    clip_on=False
+                )
+
+            ax_rad.spines["polar"].set_color("#1f4e78")
+            ax_rad.spines["polar"].set_linewidth(1.2)
+
+            legende_items = [
+                Patch(facecolor=band_farben_wspr[b], edgecolor="white", label=f"Höchstes Band: {b}")
+                for b in band_reihenfolge if b in aktive_baender_im_plot
+            ]
+            legende_items.append(
+                Patch(facecolor="#f4f6f9", edgecolor="#cbd5e1", label="Keine Spots (Tote Zone / Zu)")
+            )
+
+            stand_wspr_de = df_wspr["time"].max().tz_convert("Europe/Berlin").strftime("%d.%m.%Y %H:%M Uhr")
+            ax_rad.set_title(
+                f"WSPR-Ausbreitungsrad ab Deutschland (DL) – 30°-Sektoren & 500-km-Ringe\nLetzte 1h (Stand: {stand_wspr_de})",
+                fontsize=12, fontweight="bold", pad=28, color="#1f4e78"
+            )
+            ax_rad.legend(
+                handles=legende_items,
+                loc="upper left", bbox_to_anchor=(1.08, 1.02),
+                title="Farbe = Höchstes Band\nZahl = WSPR-Spots im Sektor",
+                title_fontsize=8.3, fontsize=8.3, framealpha=0.95
+            )
+
+            # Tabelle rechts unter der Bandlegende mit generellen Entfernungen pro Band
+            tab_baender = [b for b in band_reihenfolge if b in generelle_band_distanzen]
+            tab_rows = [
+                [b, generelle_band_distanzen[b][0], generelle_band_distanzen[b][1]]
+                for b in tab_baender
+            ]
+            tab_ax = ax_rad.table(
+                cellText=tab_rows,
+                colLabels=["Band", "Typisch", "Ausbreitung"],
+                colWidths=[0.16, 0.38, 0.46],
+                cellLoc="left",
+                colLoc="left",
+                bbox=[1.08, 0.02, 0.56, 0.54]
+            )
+            tab_ax.auto_set_font_size(False)
+            tab_ax.set_fontsize(7.6)
+
+            for (row_i, col_j), cell in tab_ax.get_celld().items():
+                cell.set_edgecolor("#d0d7de")
+                cell.set_linewidth(0.7)
+                if row_i == 0:
+                    cell.set_facecolor("#1f4e78")
+                    cell.set_text_props(color="#ffffff", fontweight="bold")
+                else:
+                    b_cur = tab_baender[row_i - 1]
+                    if col_j == 0:
+                        cell.set_facecolor(band_farben_wspr.get(b_cur, "#eef4fa"))
+                        cell.set_text_props(color="#ffffff", fontweight="bold")
+                    else:
+                        cell.set_facecolor("#ffffff" if row_i % 2 == 1 else "#f8fafc")
+                        cell.set_text_props(color="#222222")
+
+            fig_rad.text(
+                0.01, 0.01,
+                f"Quelle: WSPR Live (db1.wspr.live) | Spots DL gesamt (1h): {len(df_wspr)} ({len(df_rad)} ≤ 4.000 km) | Sektor-Mitten: 0° (345°–15°), 30° (15°–45°), ...",
+                fontsize=7.8, color="#555555"
+            )
+
+            plt.subplots_adjust(left=0.05, right=0.68, top=0.88, bottom=0.07)
+            plt.savefig("wspr_radar_dl.png")
+            plt.close(fig_rad)
+
+            vorhandene_baender = [b for b in band_reihenfolge if b in df_wspr["band_label"].unique()]
+            band_stats_zeilen = []
+            for b_lbl in vorhandene_baender:
+                grp_all = df_wspr[df_wspr["band_label"] == b_lbl]
+                d_min = int(grp_all["distance"].min())
+                d_med = int(grp_all["distance"].median())
+                d_max = int(grp_all["distance"].max())
+                band_stats_zeilen.append(
+                    f'<span style="background:#eef4fa;color:#1f4e78;padding:3px 8px;border-radius:4px;font-size:0.82rem;border:1px solid #cdddec;">'
+                    f'<strong>{b_lbl}:</strong> {d_min:,}–{d_max:,} km (Median {d_med:,} km, n={len(grp_all)})'
+                    f'</span>'.replace(",", ".")
+                )
+
+            wspr_radar_html = (
+                '<div id="wspr-radar" class="card">'
+                '<div class="card-head"><h2>WSPR-Ausbreitungsrad ab Deutschland (Letzte 1h, 30°-Sektoren / 500-km-Ringe)</h2><a href="#top">&uarr; Nach oben</a></div>'
+                f'<p style="margin-top:0;margin-bottom:0.8rem;font-size:0.88rem;color:#555;">'
+                f'Empirische Empfangsberichte deutscher WSPR-Aussendungen (<strong>{len(df_wspr)} Spots</strong> der letzten Stunde, Stand: {stand_wspr_de}) '
+                f'in 12 Richtungssektoren (0° = Mitte Nord-Sektor 345°–15°) und 500-km-Entfernungsringen.</p>'
+                '<div style="display:flex;flex-wrap:wrap;gap:0.45rem;margin-bottom:0.9rem;">'
+                + "".join(band_stats_zeilen) +
+                '</div>'
+                '<img src="wspr_radar_dl.png" alt="WSPR Ausbreitungsrad ab Deutschland (letzte 1 Stunde)">'
+                '</div>'
+            )
+            print(f"WSPR-Sektor-Ausbreitungsrad (1h) erstellt ({len(df_rad)} Spots im 4.000-km-Radius).")
+except Exception as e:
+    print("Hinweis WSPR-Radar:", e)
 
 def bewerte_baender_tag_nacht(sfu, ap):
     if ap >= 30:
