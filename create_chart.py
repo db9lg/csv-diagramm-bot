@@ -1464,6 +1464,8 @@ except Exception as e:
     print("Hinweis Skip-Rechner:", e)
 
 # 3c. WSPR-AUSBREITUNGSRAD AB DEUTSCHLAND (12 x 30°-SEKTOREN / 500-KM-RINGE – LETZTE 1H)
+# Richtung / Bedeutung: SENDEN aus DL (TX = deutsche Stationen -> wo werden wir gehört,
+# NICHT Empfang in DL). Geprüft anhand tx_sign (DA-DR) und tx_lat/tx_lon im Bereich DL.
 wspr_radar_html = ""
 try:
     df_wspr = pd.DataFrame()
@@ -1708,7 +1710,7 @@ try:
                             cell.set_text_props(color="#222222", ha="right")
             fig_rad.text(
                 0.01, 0.01,
-                f"Quelle: WSPR Live (db1.wspr.live) | Spots DL gesamt (1h): {len(df_wspr)} ({len(df_rad)} ≤ 4.000 km) | Sektor-Mitten: 0° (345°–15°), 30° (15°–45°), ...",
+                f"Quelle: WSPR Live (db1.wspr.live) | Senden aus DL (TX -> wo werden wir gehört) | Spots DL gesamt (1h): {len(df_wspr)} ({len(df_rad)} ≤ 4.000 km)",
                 fontsize=7.8, color="#555555"
             )
 
