@@ -1,12 +1,14 @@
 import json
 import os
 import struct
+from urllib.parse import quote
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 from matplotlib.collections import LineCollection
 from matplotlib.colors import LinearSegmentedColormap, Normalize
+from matplotlib.patches import Patch
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from datetime import timedelta
@@ -1461,6 +1463,225 @@ try:
 except Exception as e:
     print("Hinweis Skip-Rechner:", e)
 
+# 3c. WSPR-AUSBREITUNGSRAD AB DEUTSCHLAND (12 x 30°-SEKTOREN / 500-KM-RINGE)
+wspr_radar_html = ""
+try:
+    df_wspr = pd.DataFrame()
+
+    if os.path.exists("wspr_dl.json") and os.path.getsize("wspr_dl.json") > 10:
+        df_wspr = pd.read_json("wspr_dl.json", lines=True)
+    else:
+        sql_wspr = """
+        SELECT
+            time,
+            band,
+            tx_sign,
+            rx_sign,
+            distance,
+            azimuth,
+            snr
+        FROM wspr.rx
+        WHERE time >= now() - INTERVAL 3 HOUR
+          AND (
+              tx_sign LIKE 'DA%' OR tx_sign LIKE 'DB%' OR tx_sign LIKE 'DC%' OR
+              tx_sign LIKE 'DD%' OR tx_sign LIKE 'DE%' OR tx_sign LIKE 'DF%' OR
+              tx_sign LIKE 'DG%' OR tx_sign LIKE 'DH%' OR tx_sign LIKE 'DJ%' OR
+              tx_sign LIKE 'DK%' OR tx_sign LIKE 'DL%' OR tx_sign LIKE 'DM%' OR
+              tx_sign LIKE 'DN%' OR tx_sign LIKE 'DO%' OR tx_sign LIKE 'DP%' OR
+              tx_sign LIKE 'DQ%' OR tx_sign LIKE 'DR%'
+          )
+          AND tx_lat BETWEEN 47.2 AND 55.1
+          AND tx_lon BETWEEN 5.8 AND 15.1
+          AND distance BETWEEN 50 AND 20000
+          AND azimuth BETWEEN 0 AND 360
+        ORDER BY time DESC
+        LIMIT 5000
+        FORMAT JSONEachRow
+        """
+        wspr_url = f"https://db1.wspr.live/?query={quote(sql_wspr.strip())}"
+        df_wspr = pd.read_json(wspr_url, lines=True)
+
+    if not df_wspr.empty:
+        df_wspr["time"] = pd.to_datetime(df_wspr["time"], utc=True, errors="coerce")
+        df_wspr["distance"] = pd.to_numeric(df_wspr["distance"], errors="coerce")
+        df_wspr["azimuth"] = pd.to_numeric(df_wspr["azimuth"], errors="coerce")
+        df_wspr["snr"] = pd.to_numeric(df_wspr["snr"], errors="coerce")
+        df_wspr["band"] = pd.to_numeric(df_wspr["band"], errors="coerce")
+        df_wspr = df_wspr.dropna(subset=["time", "distance", "azimuth", "snr", "band"])
+
+        band_namen_wspr = {
+            -1: "2200m", 0: "630m", 1: "160m", 3: "80m", 5: "60m",
+            7: "40m", 10: "30m", 14: "20m", 18: "17m", 21: "15m",
+            24: "12m", 28: "10m", 50: "6m", 70: "4m", 144: "2m"
+        }
+        df_wspr["band_label"] = df_wspr["band"].map(band_namen_wspr)
+        df_wspr = df_wspr.dropna(subset=["band_label"])
+
+        max_rad_km = 4000
+        ring_breite = 500
+        df_rad = df_wspr[df_wspr["distance"] < max_rad_km].copy()
+
+        if len(df_rad) >= 5:
+            # 0° = Mitte des Nord-Sektors [345°, 15°), 30° = [15°, 45°), ...
+            df_rad["sektor_idx"] = (((df_rad["azimuth"] + 15.0) % 360.0) // 30.0).astype(int)
+            df_rad["ring_idx"] = (df_rad["distance"] // ring_breite).astype(int)
+
+            band_farben_wspr = {
+                "6m":   "#1565c0",
+                "10m":  "#d62728",
+                "12m":  "#e377c2",
+                "15m":  "#ff7f0e",
+                "17m":  "#c0ca33",
+                "20m":  "#2ca02c",
+                "30m":  "#17becf",
+                "40m":  "#5c6bc0",
+                "60m":  "#78909c",
+                "80m":  "#8e44ad",
+                "160m": "#4a148c",
+            }
+            band_reihenfolge = ["6m", "10m", "12m", "15m", "17m", "20m", "30m", "40m", "60m", "80m", "160m"]
+
+            fig_rad = plt.figure(figsize=(10.5, 8.8), dpi=150)
+            ax_rad = fig_rad.add_subplot(111, projection="polar")
+
+            ax_rad.set_theta_zero_location("N")
+            ax_rad.set_theta_direction(-1)
+
+            sektor_zentren_deg = np.arange(0, 360, 30)
+            sektor_zentren_rad = np.radians(sektor_zentren_deg)
+            sektor_breite_rad = np.radians(30.0)
+
+            aktive_baender_im_plot = set()
+
+            for s_idx in range(12):
+                for r_idx in range(max_rad_km // ring_breite):
+                    zelle = df_rad[(df_rad["sektor_idx"] == s_idx) & (df_rad["ring_idx"] == r_idx)]
+                    r_innen = r_idx * ring_breite
+                    theta_mitte = sektor_zentren_rad[s_idx]
+
+                    if zelle.empty:
+                        ax_rad.bar(
+                            theta_mitte, ring_breite,
+                            width=sektor_breite_rad, bottom=r_innen,
+                            color="#f4f6f9", edgecolor="#cbd5e1", linewidth=0.8,
+                            align="center", zorder=1
+                        )
+                    else:
+                        max_band_num = zelle["band"].max()
+                        top_band_lbl = band_namen_wspr.get(int(max_band_num), "20m")
+                        aktive_baender_im_plot.add(top_band_lbl)
+                        farbe = band_farben_wspr.get(top_band_lbl, "#1f4e78")
+                        n_spots = len(zelle)
+                        alpha_val = float(np.clip(0.55 + 0.35 * (np.log1p(n_spots) / np.log1p(40)), 0.55, 0.90))
+
+                        ax_rad.bar(
+                            theta_mitte, ring_breite,
+                            width=sektor_breite_rad, bottom=r_innen,
+                            color=farbe, alpha=alpha_val,
+                            edgecolor="#ffffff", linewidth=1.1,
+                            align="center", zorder=2
+                        )
+
+                        r_text = r_innen + ring_breite * 0.5
+                        ax_rad.text(
+                            theta_mitte, r_text,
+                            f"{top_band_lbl}\n({n_spots})",
+                            ha="center", va="center",
+                            fontsize=6.8, fontweight="bold", color="#ffffff",
+                            zorder=4
+                        )
+
+            ax_rad.set_ylim(0, max_rad_km)
+            ringe_500 = list(range(500, max_rad_km + 1, 500))
+            ax_rad.set_yticks(ringe_500)
+            ax_rad.set_yticklabels(
+                [f"{x:,} km".replace(",", ".") for x in ringe_500],
+                fontsize=7.8, color="#222222", fontweight="bold",
+                bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="#cbd5e1", alpha=0.85)
+            )
+            ax_rad.set_rlabel_position(15)
+
+            grenzen_deg = np.arange(15, 360, 30)
+            ax_rad.set_xticks(np.radians(grenzen_deg))
+            ax_rad.set_xticklabels([])
+            ax_rad.grid(True, linestyle="-", linewidth=0.7, color="#94a3b8", alpha=0.55, zorder=3)
+
+            richtung_zusatz = {
+                0: "N (0°)", 30: "30°", 60: "60°", 90: "O (90°)",
+                120: "120°", 150: "150°", 180: "S (180°)", 210: "210°",
+                240: "240°", 270: "W (270°)", 300: "300°", 330: "330°"
+            }
+            for w_deg in sektor_zentren_deg:
+                ax_rad.text(
+                    np.radians(w_deg), max_rad_km + 240,
+                    richtung_zusatz[int(w_deg)],
+                    ha="center", va="center",
+                    fontsize=9.2, fontweight="bold", color="#1f4e78",
+                    clip_on=False
+                )
+
+            ax_rad.spines["polar"].set_color("#1f4e78")
+            ax_rad.spines["polar"].set_linewidth(1.2)
+
+            legende_items = [
+                Patch(facecolor=band_farben_wspr[b], edgecolor="white", label=f"Höchstes Band: {b}")
+                for b in band_reihenfolge if b in aktive_baender_im_plot
+            ]
+            legende_items.append(
+                Patch(facecolor="#f4f6f9", edgecolor="#cbd5e1", label="Keine Spots (Tote Zone / Zu)")
+            )
+
+            stand_wspr_de = df_wspr["time"].max().tz_convert("Europe/Berlin").strftime("%d.%m.%Y %H:%M Uhr")
+            ax_rad.set_title(
+                f"WSPR-Ausbreitungsrad ab Deutschland (DL) – 30°-Sektoren & 500-km-Ringe\nLetzte 3h (Stand: {stand_wspr_de})",
+                fontsize=12, fontweight="bold", pad=28, color="#1f4e78"
+            )
+            ax_rad.legend(
+                handles=legende_items,
+                loc="upper left", bbox_to_anchor=(1.08, 1.02),
+                title="Farbe = Höchstes Band\nZahl = WSPR-Spots im Sektor",
+                title_fontsize=8.3, fontsize=8.3, framealpha=0.95
+            )
+
+            fig_rad.text(
+                0.01, 0.01,
+                f"Quelle: WSPR Live (db1.wspr.live) | Spots DL gesamt: {len(df_wspr)} ({len(df_rad)} ≤ 4.000 km) | Sektor-Mitten: 0° (345°–15°), 30° (15°–45°), ...",
+                fontsize=7.8, color="#555555"
+            )
+
+            plt.tight_layout(rect=[0, 0.03, 0.87, 0.95])
+            plt.savefig("wspr_radar_dl.png")
+            plt.close(fig_rad)
+
+            vorhandene_baender = [b for b in band_reihenfolge if b in df_wspr["band_label"].unique()]
+            band_stats_zeilen = []
+            for b_lbl in vorhandene_baender:
+                grp_all = df_wspr[df_wspr["band_label"] == b_lbl]
+                d_min = int(grp_all["distance"].min())
+                d_med = int(grp_all["distance"].median())
+                d_max = int(grp_all["distance"].max())
+                band_stats_zeilen.append(
+                    f'<span style="background:#eef4fa;color:#1f4e78;padding:3px 8px;border-radius:4px;font-size:0.82rem;border:1px solid #cdddec;">'
+                    f'<strong>{b_lbl}:</strong> {d_min:,}–{d_max:,} km (Median {d_med:,} km, n={len(grp_all)})'
+                    f'</span>'.replace(",", ".")
+                )
+
+            wspr_radar_html = (
+                '<div id="wspr-radar" class="card">'
+                '<div class="card-head"><h2>WSPR-Ausbreitungsrad ab Deutschland (30°-Sektoren / 500-km-Ringe)</h2><a href="#top">&uarr; Nach oben</a></div>'
+                f'<p style="margin-top:0;margin-bottom:0.8rem;font-size:0.88rem;color:#555;">'
+                f'Empirische Empfangsberichte deutscher WSPR-Aussendungen (<strong>{len(df_wspr)} Spots</strong> der letzten 3 Stunden, Stand: {stand_wspr_de}) '
+                f'in 12 Richtungssektoren (0° = Mitte Nord-Sektor 345°–15°) und 500-km-Entfernungsringen.</p>'
+                '<div style="display:flex;flex-wrap:wrap;gap:0.45rem;margin-bottom:0.9rem;">'
+                + "".join(band_stats_zeilen) +
+                '</div>'
+                '<img src="wspr_radar_dl.png" alt="WSPR Ausbreitungsrad ab Deutschland">'
+                '</div>'
+            )
+            print(f"WSPR-Sektor-Ausbreitungsrad erstellt ({len(df_rad)} Spots im 4.000-km-Radius).")
+except Exception as e:
+    print("Hinweis WSPR-Radar:", e)
+
 def bewerte_baender_tag_nacht(sfu, ap):
     if ap >= 30:
         b10_tag = ("Gestört / Zu", "#f8d7da", "#842029")
@@ -1564,6 +1785,7 @@ html_teile = [
     '<a href="#baender">Bandprognose</a>',
     '<a href="#europa-sonden">Ionosonden &amp; MUFD-Karte</a>',
     '<a href="#skip-rechner">Tote Zone / Sprung</a>',
+    '<a href="#wspr-radar">WSPR-Rad (DL)</a>',
     '<a href="#f107-30d">F10.7 (30 Tage)</a>',
     '<a href="#weltraum-30d">SN &amp; Ap (30 Tage)</a>',
     '<a href="#kp-30d">Kp-Index (3h / 30d)</a>',
@@ -1577,6 +1799,7 @@ html_teile = [
     f'<div id="baender" class="band-grid">{band_karten_html}</div>',
     ionosonden_block_html,
     skip_rechner_html,
+    wspr_radar_html,
     '<div id="f107-30d" class="card"><div class="card-head"><h2>1. Solar Flux Index F10.7 – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="sfu_30tage.png" alt="Solar Flux F10.7 der letzten 30 Tage"></div>',
     '<div id="weltraum-30d" class="card"><div class="card-head"><h2>2. Sonnenfleckenzahl (SN) &amp; Ap-Index – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="weltraumwetter_30tage.png" alt="Sonnenfleckenzahl und Geomagnetischer Ap-Index der letzten 30 Tage"></div>',
     '<div id="kp-30d" class="card"><div class="card-head"><h2>3. Planetarer Kp-Index (3-Stunden-Intervalle, 30 Tage)</h2><a href="#top">&uarr; Nach oben</a></div><img src="kp_index_30tage.png" alt="Planetarer Kp-Index der letzten 30 Tage"></div>',
@@ -1586,7 +1809,7 @@ html_teile = [
     '<div id="zyklen-1947" class="card"><div class="card-head"><h2>7. Historische Sonnenzyklen 18 bis 25 (seit 1947)</h2><a href="#top">&uarr; Nach oben</a></div><img src="sfu_zyklen_1947.png" alt="Historischer Solar Flux F10.7 seit 1947"></div>',
     '<div id="k9la-vergleich" class="card"><div class="card-head"><h2>8. K9LA-Zyklusvergleich (Zyklus 25 vs. Zyklus 23 &amp; 24)</h2><a href="#top">&uarr; Nach oben</a></div><img src="k9la_zyklus_vergleich.png" alt="K9LA Zyklusvergleich"></div>',
     '<div id="k9la-stoerungen" class="card"><div class="card-head"><h2>9. K9LA-Analyse: Zyklus 25 &amp; Geomagnetische Störtage</h2><a href="#top">&uarr; Nach oben</a></div><img src="k9la_zyklus_stoerungen.png" alt="K9LA Zyklus 25 und Störtage"></div>',
-    '<footer>Quellen: BKG Observatorium Wettzell, GFZ Potsdam, NOAA SWPC (GOES) &amp; KC2G Ionosonden (Dourbes &amp; Juliusruh) &bull; Skript- &amp; Diagramm-Entwicklung sowie ionosphärische Einordnung unterstützt durch Gemini (KI)</footer>',
+    '<footer>Quellen: BKG Observatorium Wettzell, GFZ Potsdam, NOAA SWPC (GOES), KC2G Ionosonden (Dourbes &amp; Juliusruh) &amp; WSPR Live &bull; Skript- &amp; Diagramm-Entwicklung sowie ionosphärische Einordnung unterstützt durch Gemini (KI)</footer>',
     '</body></html>'
 ]
 
