@@ -1934,7 +1934,7 @@ jetzt_de = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M U
 
 html_teile = [
     '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">',
-    '<title>Solar Flux &amp; Weltraumwetter – Observatorium Wettzell &amp; GFZ Potsdam</title>',
+    '<title>HF-Ausbreitung, Ionosphäre &amp; Weltraumwetter</title>',
     '<style>html{scroll-behavior:smooth}body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;max-width:1120px;margin:2rem auto;padding:0 1rem;color:#222;background:#f8f9fa}',
     'h1{font-size:1.65rem;color:#1f4e78;margin-bottom:.3rem}p.subtitle{color:#555;margin-top:0;margin-bottom:1.2rem}',
     '.status-bar{display:flex;flex-wrap:wrap;gap:1rem;background:#eef4fa;border-left:4px solid #1f4e78;padding:.9rem 1.2rem;border-radius:6px;margin-bottom:1rem;font-size:.95rem}',
@@ -1949,8 +1949,8 @@ html_teile = [
     '.card-head h2{margin:0;font-size:1.15rem;color:#1f4e78}',
     '.card-head a{color:#1f4e78;text-decoration:none;font-size:.85rem;font-weight:500;white-space:nowrap;margin-left:1rem}',
     '.card img{max-width:100%;height:auto;display:block;margin:0 auto}footer{font-size:.85rem;color:#666;text-align:center;margin-top:2rem}</style></head><body id="top">',
-    '<h1>Solarer Radiofluss F10.7 &amp; Weltraumwetter</h1>',
-    '<p class="subtitle">Automatisch aktualisierte Auswertung – Geodätisches Observatorium Wettzell (BKG) &amp; GFZ Potsdam</p>',
+    '<h1>HF-Ausbreitung, Ionosphäre &amp; Weltraumwetter</h1>',
+    '<p class="subtitle">Live-Ionosonden, Sprungdistanz, WSPR-Ausbreitung ab DL, Solar Flux (F10.7) &amp; Sonnenwind</p>',
     '<div class="status-bar">',
     f'<div class="status-item"><strong>Letzte Aktualisierung:</strong> {jetzt_de}</div>',
     f'<div class="status-item"><strong>Aktueller F10.7 ({letztes_datum.strftime("%d.%m.")} – {f107_quelle_hinweis}):</strong> {aktueller_sfu:.1f} sfu</div>',
