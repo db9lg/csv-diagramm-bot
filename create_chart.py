@@ -1989,7 +1989,7 @@ html_teile = [
     '<div id="zyklen-1947" class="card"><div class="card-head"><h2>7. Historische Sonnenzyklen 18 bis 25 (seit 1947)</h2><a href="#top">&uarr; Nach oben</a></div><img src="sfu_zyklen_1947.png" alt="Historischer Solar Flux F10.7 seit 1947"></div>',
     '<div id="k9la-vergleich" class="card"><div class="card-head"><h2>8. K9LA-Zyklusvergleich (Zyklus 25 vs. Zyklus 23 &amp; 24)</h2><a href="#top">&uarr; Nach oben</a></div><img src="k9la_zyklus_vergleich.png" alt="K9LA Zyklusvergleich"></div>',
     '<div id="k9la-stoerungen" class="card"><div class="card-head"><h2>9. K9LA-Analyse: Zyklus 25 &amp; Geomagnetische Störtage</h2><a href="#top">&uarr; Nach oben</a></div><img src="k9la_zyklus_stoerungen.png" alt="K9LA Zyklus 25 und Störtage"></div>',
-    '<footer>Quellen: BKG Observatorium Wettzell, GFZ Potsdam, NOAA SWPC (GOES), KC2G Ionosonden (Dourbes &amp; Juliusruh) &amp; WSPR Live &bull; Skript- &amp; Diagramm-Entwicklung sowie ionosphärische Einordnung unterstützt durch Gemini (KI)</footer>',
+    '<footer>Quellen: BKG Geodätisches Observatorium Wettzell (WESIS F10.7), GFZ Potsdam, DRAO Ottawa/Penticton &amp; SILSO, NOAA SWPC (GOES Röntgenfluss &amp; DSCOVR Sonnenwind L1), Ionosonden via KC2G (Juliusruh JR055 / IAP Kühlungsborn, Dourbes DB049 u. a.; GIRO / INGV / WWROF), WSPR Live (db1.wspr.live) sowie Natural Earth / schematische Kartenumrisse &bull; Zyklusvergleich nach K9LA &bull; Skript- &amp; Diagramm-Entwicklung sowie ionosphärische Einordnung unterstützt durch Gemini (KI)</footer>',
     '</body></html>'
 ]
 
