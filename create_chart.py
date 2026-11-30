@@ -1541,7 +1541,22 @@ try:
             }
             band_reihenfolge = ["6m", "10m", "12m", "15m", "17m", "20m", "30m", "40m", "60m", "80m", "160m"]
 
-            fig_rad = plt.figure(figsize=(10.5, 8.8), dpi=150)
+            # Generelle Richtwerte für typische Entfernungen / Ausbreitungsbereiche ab DL
+            generelle_band_distanzen = {
+                "160m": ("0–1.500 km", "Nacht / Greyline"),
+                "80m":  ("0–2.500 km", "NVIS & Nacht-EU"),
+                "60m":  ("0–1.500 km", "NVIS & Nah-EU"),
+                "40m":  ("0–3.000 km", "NVIS, EU & Abend-DX"),
+                "30m":  ("500–4.000+ km", "EU & Tag/Nacht-DX"),
+                "20m":  ("800–4.000+ km", "Klassisches DX"),
+                "17m":  ("1.000–4.000+ km", "Tages-DX"),
+                "15m":  ("1.200–4.000+ km", "Tages-DX / F2"),
+                "12m":  ("1.500–4.000+ km", "F2 / Sporadic-E"),
+                "10m":  ("1.000–4.000+ km", "F2 / Es / TEP"),
+                "6m":   ("500–2.500 km", "Sporadic-E / TEP"),
+            }
+
+            fig_rad = plt.figure(figsize=(13.6, 9.0), dpi=150)
             ax_rad = fig_rad.add_subplot(111, projection="polar")
 
             ax_rad.set_theta_zero_location("N")
@@ -1643,13 +1658,45 @@ try:
                 title_fontsize=8.3, fontsize=8.3, framealpha=0.95
             )
 
+            # Tabelle rechts unter der Bandlegende mit generellen Entfernungen pro Band
+            tab_baender = [b for b in band_reihenfolge if b in generelle_band_distanzen]
+            tab_rows = [
+                [b, generelle_band_distanzen[b][0], generelle_band_distanzen[b][1]]
+                for b in tab_baender
+            ]
+            tab_ax = ax_rad.table(
+                cellText=tab_rows,
+                colLabels=["Band", "Typisch", "Ausbreitung"],
+                colWidths=[0.16, 0.38, 0.46],
+                cellLoc="left",
+                colLoc="left",
+                bbox=[1.08, 0.02, 0.56, 0.54]
+            )
+            tab_ax.auto_set_font_size(False)
+            tab_ax.set_fontsize(7.6)
+
+            for (row_i, col_j), cell in tab_ax.get_celld().items():
+                cell.set_edgecolor("#d0d7de")
+                cell.set_linewidth(0.7)
+                if row_i == 0:
+                    cell.set_facecolor("#1f4e78")
+                    cell.set_text_props(color="#ffffff", fontweight="bold")
+                else:
+                    b_cur = tab_baender[row_i - 1]
+                    if col_j == 0:
+                        cell.set_facecolor(band_farben_wspr.get(b_cur, "#eef4fa"))
+                        cell.set_text_props(color="#ffffff", fontweight="bold")
+                    else:
+                        cell.set_facecolor("#ffffff" if row_i % 2 == 1 else "#f8fafc")
+                        cell.set_text_props(color="#222222")
+
             fig_rad.text(
                 0.01, 0.01,
                 f"Quelle: WSPR Live (db1.wspr.live) | Spots DL gesamt (1h): {len(df_wspr)} ({len(df_rad)} ≤ 4.000 km) | Sektor-Mitten: 0° (345°–15°), 30° (15°–45°), ...",
                 fontsize=7.8, color="#555555"
             )
 
-            plt.tight_layout(rect=[0, 0.03, 0.87, 0.95])
+            plt.subplots_adjust(left=0.05, right=0.68, top=0.88, bottom=0.07)
             plt.savefig("wspr_radar_dl.png")
             plt.close(fig_rad)
 
