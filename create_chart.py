@@ -2046,6 +2046,199 @@ try:
 except Exception as e:
     print("Hinweis 160m-Spezial:", e)
 
+# 3f. SPORADIC-E (Es) FRÜHERKENNUNG AUS WSPR (10m/6m KURZ-SKIPS 600–2300 KM) & IONOSONDEN
+sporadic_e_html = ""
+try:
+    # 1) Ionosonden auf foEs (kritische Frequenz der sporadischen E-Schicht) und E-Schicht-Ausreißer prüfen
+    es_sonden_treffer = []
+    max_foes_eu = 0.0
+    if "sonden_daten" in globals() and isinstance(sonden_daten, list):
+        for eintrag in sonden_daten:
+            if not isinstance(eintrag, dict):
+                continue
+            st = eintrag.get("station") if isinstance(eintrag.get("station"), dict) else {}
+            code = str(st.get("code") or eintrag.get("code") or "")
+            name = str(st.get("name") or code)
+            lat_s = st.get("latitude") or st.get("lat")
+            lon_s = st.get("longitude") or st.get("lon")
+            try:
+                if lat_s is not None and lon_s is not None:
+                    if not (-15.0 <= float(lon_s) <= 35.0 and 34.0 <= float(lat_s) <= 72.0):
+                        continue
+            except (TypeError, ValueError):
+                pass
+
+            foes_raw = eintrag.get("foes") if eintrag.get("foes") is not None else eintrag.get("foEs")
+            if foes_raw is not None:
+                try:
+                    foes_val = float(foes_raw)
+                    if 2.0 <= foes_val <= 30.0:
+                        max_foes_eu = max(max_foes_eu, foes_val)
+                        if foes_val >= 6.5:
+                            es_sonden_treffer.append((foes_val, code, name))
+                except (TypeError, ValueError):
+                    pass
+
+    es_sonden_treffer.sort(reverse=True)
+
+    # 2) WSPR 10m (band = 28) & 6m (band = 50) Kurz-Skips (600–2300 km) aus/nach DL (letzte 1h)
+    df_es_wspr = pd.DataFrame()
+    if os.path.exists("wspr_es_1h.json") and os.path.getsize("wspr_es_1h.json") > 10:
+        df_es_wspr = pd.read_json("wspr_es_1h.json", lines=True)
+    else:
+        sql_es = """
+        SELECT
+            time,
+            band,
+            tx_sign,
+            rx_sign,
+            distance,
+            azimuth,
+            snr
+        FROM wspr.rx
+        WHERE time >= now() - INTERVAL 1 HOUR
+          AND band IN (28, 50)
+          AND distance BETWEEN 600 AND 2300
+          AND azimuth BETWEEN 0 AND 360
+          AND (
+              (tx_lat BETWEEN 47.2 AND 55.1 AND tx_lon BETWEEN 5.8 AND 15.1)
+              OR
+              (rx_lat BETWEEN 47.2 AND 55.1 AND rx_lon BETWEEN 5.8 AND 15.1)
+          )
+        ORDER BY time DESC
+        LIMIT 3000
+        FORMAT JSONEachRow
+        """
+        wspr_es_url = f"https://db1.wspr.live/?query={quote(sql_es.strip())}"
+        df_es_wspr = pd.read_json(wspr_es_url, lines=True)
+
+    n_es_6m = 0
+    n_es_10m = 0
+    es_grafik_html = ""
+    es_stand_str = ""
+
+    if not df_es_wspr.empty:
+        df_es_wspr["time_utc"] = pd.to_datetime(df_es_wspr["time"], utc=True, errors="coerce")
+        df_es_wspr["time_de"] = df_es_wspr["time_utc"].dt.tz_convert("Europe/Berlin").dt.tz_localize(None)
+        df_es_wspr["band"] = pd.to_numeric(df_es_wspr["band"], errors="coerce")
+        df_es_wspr["distance"] = pd.to_numeric(df_es_wspr["distance"], errors="coerce")
+        df_es_wspr["azimuth"] = pd.to_numeric(df_es_wspr["azimuth"], errors="coerce")
+        df_es_wspr["snr"] = pd.to_numeric(df_es_wspr["snr"], errors="coerce")
+        df_es_wspr = df_es_wspr.dropna(subset=["time_de", "band", "distance", "azimuth", "snr"])
+        df_es_wspr = df_es_wspr[df_es_wspr["distance"].between(600, 2300)].copy()
+
+        # Auf 10m nur als Es werten, wenn reguläre F2-MUF in Mitteleuropa unter 26 MHz liegt (oder Nacht ist)
+        muf_f2_check = float(globals().get("muf_ref", 18.0))
+        if muf_f2_check >= 26.0:
+            df_es_wspr = df_es_wspr[df_es_wspr["band"] == 50].copy()
+
+        n_es_6m = int((df_es_wspr["band"] == 50).sum())
+        n_es_10m = int((df_es_wspr["band"] == 28).sum())
+
+        if not df_es_wspr.empty:
+            es_stand_str = df_es_wspr["time_de"].max().strftime("%d.%m.%Y %H:%M Uhr")
+
+            fig_es = plt.figure(figsize=(13.2, 5.0), dpi=150)
+            ax_es_pol = fig_es.add_subplot(121, projection="polar")
+            ax_es_pol.set_theta_zero_location("N")
+            ax_es_pol.set_theta_direction(-1)
+
+            for b_num, b_lbl, b_col in [(28, "10m (28 MHz)", "#d62728"), (50, "6m (50 MHz)", "#1565c0")]:
+                sub_es = df_es_wspr[df_es_wspr["band"] == b_num]
+                if not sub_es.empty:
+                    ax_es_pol.scatter(
+                        np.radians(sub_es["azimuth"]), sub_es["distance"],
+                        c=b_col, s=38, alpha=0.85, edgecolors="#ffffff", linewidths=0.6,
+                        label=f"{b_lbl} (n={len(sub_es)})"
+                    )
+
+            ax_es_pol.set_ylim(0, 2500)
+            ax_es_pol.set_yticks([600, 1200, 1800, 2300])
+            ax_es_pol.set_yticklabels(["600", "1.200", "1.800", "2.300 km"], fontsize=7.5)
+            ax_es_pol.set_title("Es-Richtungen & Sprungdistanz (DL, 1h)", fontsize=10.5, fontweight="bold", pad=16, color="#1f4e78")
+            ax_es_pol.legend(loc="lower left", fontsize=8.0, framealpha=0.92)
+
+            ax_es_dist = fig_es.add_subplot(122)
+            ax_es_dist.axvspan(800, 2200, color="#fff3cd", alpha=0.45, label="Typischer Es-Single-Hop (800–2.200 km)")
+            for b_num, b_lbl, b_col in [(28, "10m (28 MHz)", "#d62728"), (50, "6m (50 MHz)", "#1565c0")]:
+                sub_es = df_es_wspr[df_es_wspr["band"] == b_num]
+                if not sub_es.empty:
+                    ax_es_dist.scatter(
+                        sub_es["distance"], sub_es["snr"],
+                        c=b_col, s=38, alpha=0.85, edgecolors="#ffffff", linewidths=0.6,
+                        label=b_lbl
+                    )
+
+            ax_es_dist.set_xlim(550, 2350)
+            ax_es_dist.set_title("Sprungdistanz vs. SNR (Kurz-Skips 600–2.300 km)", fontsize=10.5, fontweight="bold", pad=10, color="#1f4e78")
+            ax_es_dist.set_xlabel("Entfernung [km]", fontsize=9.5)
+            ax_es_dist.set_ylabel("SNR [dB]", fontsize=9.5)
+            ax_es_dist.grid(True, linestyle="--", alpha=0.35)
+            ax_es_dist.spines["top"].set_visible(False)
+            ax_es_dist.spines["right"].set_visible(False)
+            ax_es_dist.legend(loc="upper right", fontsize=8.0, framealpha=0.92)
+
+            fig_es.text(
+                0.01, 0.01,
+                f"Quelle: WSPR Live (db1.wspr.live) & KC2G Ionosonden | Sporadic-E Kurz-Skip-Filter (600–2.300 km, Stand: {es_stand_str})",
+                fontsize=7.8, color="#555555"
+            )
+            plt.tight_layout(rect=[0, 0.03, 1, 1])
+            plt.savefig("sporadic_e_1h.png")
+            plt.close(fig_es)
+            es_grafik_html = '<div style="margin-top:0.85rem;"><img src="sporadic_e_1h.png" alt="Sporadic-E WSPR Kurz-Skips 10m und 6m"></div>'
+            print(f"Sporadic-E-Diagramm erstellt (6m: {n_es_6m}, 10m: {n_es_10m}).")
+
+    # Gesamtbewertung Sporadic-E
+    if n_es_6m >= 2 or max_foes_eu >= 13.5:
+        es_status_lbl = "Aktiv bis 6m (50 MHz)!"
+        es_status_bg = "#d1e7dd"
+        es_status_fg = "#0f5132"
+    elif (n_es_6m + n_es_10m) >= 3 or max_foes_eu >= 8.0:
+        es_status_lbl = "Aktiv auf 10m / Ansatz 6m"
+        es_status_bg = "#fff3cd"
+        es_status_fg = "#664d03"
+    elif (n_es_6m + n_es_10m) >= 1 or max_foes_eu >= 6.5:
+        es_status_lbl = "Erste Es-Anzeichen / Lokal"
+        es_status_bg = "#e8f1fb"
+        es_status_fg = "#1f4e78"
+    else:
+        es_status_lbl = "Aktuell unauffällig (Keine Es-Wolken)"
+        es_status_bg = "#f1f3f5"
+        es_status_fg = "#41464b"
+
+    if es_sonden_treffer:
+        top_sonden_str = ", ".join(f"{c} ({v:.1f} MHz)" for v, c, _ in es_sonden_treffer[:4])
+    elif max_foes_eu > 0:
+        top_sonden_str = f"Max. foEs EU: {max_foes_eu:.1f} MHz (&lt; 6,5 MHz)"
+    else:
+        top_sonden_str = "Keine erhöhten foEs-Werte in EU"
+
+    wspr_es_info = (
+        f"6m: <strong>{n_es_6m}</strong> Spots | 10m: <strong>{n_es_10m}</strong> Spots"
+        + (f" ({es_stand_str})" if es_stand_str else "")
+    )
+
+    sporadic_e_html = (
+        '<div id="sporadic-e" class="card">'
+        '<div class="card-head"><h2>Sporadic-E (Es) Früherkennung – WSPR (10m/6m Kurz-Skips) &amp; Ionosonden (foEs)</h2><a href="#top">&uarr; Nach oben</a></div>'
+        '<div style="display:flex;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.6rem;">'
+        f'<div style="flex:1 1 240px;background:{es_status_bg};color:{es_status_fg};padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
+        f'<strong>Es-Status (Europa / DL):</strong> {es_status_lbl}</div>'
+        f'<div style="flex:1 1 260px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
+        f'<strong>WSPR Kurz-Skips (600–2.300 km, 1h):</strong> {wspr_es_info}</div>'
+        f'<div style="flex:1 1 280px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
+        f'<strong>Ionosonden (foEs):</strong> {top_sonden_str}</div>'
+        '</div>'
+        '<p style="margin:0.35rem 0 0;font-size:0.84rem;color:#555;">'
+        'Erkennt sporadische E-Schicht-Wolken anhand von Kurz-Sprung-Verbindungen (600–2.300 km) auf 6m &amp; 10m (bei F2-MUF &lt; 26 MHz) '
+        'sowie erhöhten kritischen E-Schicht-Frequenzen (<strong>foEs ≥ 6,5 MHz</strong>) europäischer Ionosonden.</p>'
+        + es_grafik_html +
+        '</div>'
+    )
+except Exception as e:
+    print("Hinweis Sporadic-E:", e)
+
 def bewerte_baender_tag_nacht(sfu, ap):
     if ap >= 30:
         b10_tag = ("Gestört / Zu", "#f8d7da", "#842029")
@@ -2152,6 +2345,7 @@ html_teile = [
     '<a href="#wspr-radar">WSPR-Rad (DL)</a>',
     '<a href="#wspr-karte">WSPR-Karte (DL)</a>',
     '<a href="#topband-160m">160m WSPR &amp; Greyline</a>',
+    '<a href="#sporadic-e">Sporadic-E (Es)</a>',
     '<a href="#f107-30d">F10.7 (30 Tage)</a>',
     '<a href="#weltraum-30d">SN &amp; Ap (30 Tage)</a>',
     '<a href="#kp-30d">Kp-Index (3h / 30d)</a>',
@@ -2168,6 +2362,7 @@ html_teile = [
     wspr_radar_html,
     wspr_karte_html,
     topband_160m_html,
+    sporadic_e_html,
     '<div id="f107-30d" class="card"><div class="card-head"><h2>1. Solar Flux Index F10.7 – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="sfu_30tage.png" alt="Solar Flux F10.7 der letzten 30 Tage"></div>',
     '<div id="weltraum-30d" class="card"><div class="card-head"><h2>2. Sonnenfleckenzahl (SN) &amp; Ap-Index – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="weltraumwetter_30tage.png" alt="Sonnenfleckenzahl und Geomagnetischer Ap-Index der letzten 30 Tage"></div>',
     '<div id="kp-30d" class="card"><div class="card-head"><h2>3. Planetarer Kp-Index (3-Stunden-Intervalle, 30 Tage)</h2><a href="#top">&uarr; Nach oben</a></div><img src="kp_index_30tage.png" alt="Planetarer Kp-Index der letzten 30 Tage"></div>',
