@@ -1675,7 +1675,7 @@ try:
                 # Überschrift direkt über der Tabelle in Achsenkoordinaten (rechts neben dem Polar-Plot)
                 ax_rad.text(
                     1.08, 0.505,
-                    "aktuelles TOP-Band",
+                    "TOP-Band der vletzten 1h ...",
                     transform=ax_rad.transAxes,
                     ha="left", va="bottom",
                     fontsize=9.0, fontweight="bold", color="#1f4e78"
