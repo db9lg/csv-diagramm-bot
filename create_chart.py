@@ -1463,7 +1463,7 @@ try:
 except Exception as e:
     print("Hinweis Skip-Rechner:", e)
 
-# 3c. WSPR-AUSBREITUNGSRAD AB DEUTSCHLAND (12 x 30°-SEKTOREN / 500-KM-RINGE)
+# 3c. WSPR-AUSBREITUNGSRAD AB DEUTSCHLAND (12 x 30°-SEKTOREN / 500-KM-RINGE – LETZTE 1H)
 wspr_radar_html = ""
 try:
     df_wspr = pd.DataFrame()
@@ -1481,7 +1481,7 @@ try:
             azimuth,
             snr
         FROM wspr.rx
-        WHERE time >= now() - INTERVAL 3 HOUR
+        WHERE time >= now() - INTERVAL 1 HOUR
           AND (
               tx_sign LIKE 'DA%' OR tx_sign LIKE 'DB%' OR tx_sign LIKE 'DC%' OR
               tx_sign LIKE 'DD%' OR tx_sign LIKE 'DE%' OR tx_sign LIKE 'DF%' OR
@@ -1521,7 +1521,7 @@ try:
         ring_breite = 500
         df_rad = df_wspr[df_wspr["distance"] < max_rad_km].copy()
 
-        if len(df_rad) >= 5:
+        if len(df_rad) >= 3:
             # 0° = Mitte des Nord-Sektors [345°, 15°), 30° = [15°, 45°), ...
             df_rad["sektor_idx"] = (((df_rad["azimuth"] + 15.0) % 360.0) // 30.0).astype(int)
             df_rad["ring_idx"] = (df_rad["distance"] // ring_breite).astype(int)
@@ -1572,7 +1572,7 @@ try:
                         aktive_baender_im_plot.add(top_band_lbl)
                         farbe = band_farben_wspr.get(top_band_lbl, "#1f4e78")
                         n_spots = len(zelle)
-                        alpha_val = float(np.clip(0.55 + 0.35 * (np.log1p(n_spots) / np.log1p(40)), 0.55, 0.90))
+                        alpha_val = float(np.clip(0.55 + 0.35 * (np.log1p(n_spots) / np.log1p(25)), 0.55, 0.90))
 
                         ax_rad.bar(
                             theta_mitte, ring_breite,
@@ -1633,7 +1633,7 @@ try:
 
             stand_wspr_de = df_wspr["time"].max().tz_convert("Europe/Berlin").strftime("%d.%m.%Y %H:%M Uhr")
             ax_rad.set_title(
-                f"WSPR-Ausbreitungsrad ab Deutschland (DL) – 30°-Sektoren & 500-km-Ringe\nLetzte 3h (Stand: {stand_wspr_de})",
+                f"WSPR-Ausbreitungsrad ab Deutschland (DL) – 30°-Sektoren & 500-km-Ringe\nLetzte 1h (Stand: {stand_wspr_de})",
                 fontsize=12, fontweight="bold", pad=28, color="#1f4e78"
             )
             ax_rad.legend(
@@ -1645,7 +1645,7 @@ try:
 
             fig_rad.text(
                 0.01, 0.01,
-                f"Quelle: WSPR Live (db1.wspr.live) | Spots DL gesamt: {len(df_wspr)} ({len(df_rad)} ≤ 4.000 km) | Sektor-Mitten: 0° (345°–15°), 30° (15°–45°), ...",
+                f"Quelle: WSPR Live (db1.wspr.live) | Spots DL gesamt (1h): {len(df_wspr)} ({len(df_rad)} ≤ 4.000 km) | Sektor-Mitten: 0° (345°–15°), 30° (15°–45°), ...",
                 fontsize=7.8, color="#555555"
             )
 
@@ -1668,17 +1668,17 @@ try:
 
             wspr_radar_html = (
                 '<div id="wspr-radar" class="card">'
-                '<div class="card-head"><h2>WSPR-Ausbreitungsrad ab Deutschland (30°-Sektoren / 500-km-Ringe)</h2><a href="#top">&uarr; Nach oben</a></div>'
+                '<div class="card-head"><h2>WSPR-Ausbreitungsrad ab Deutschland (Letzte 1h, 30°-Sektoren / 500-km-Ringe)</h2><a href="#top">&uarr; Nach oben</a></div>'
                 f'<p style="margin-top:0;margin-bottom:0.8rem;font-size:0.88rem;color:#555;">'
-                f'Empirische Empfangsberichte deutscher WSPR-Aussendungen (<strong>{len(df_wspr)} Spots</strong> der letzten 3 Stunden, Stand: {stand_wspr_de}) '
+                f'Empirische Empfangsberichte deutscher WSPR-Aussendungen (<strong>{len(df_wspr)} Spots</strong> der letzten Stunde, Stand: {stand_wspr_de}) '
                 f'in 12 Richtungssektoren (0° = Mitte Nord-Sektor 345°–15°) und 500-km-Entfernungsringen.</p>'
                 '<div style="display:flex;flex-wrap:wrap;gap:0.45rem;margin-bottom:0.9rem;">'
                 + "".join(band_stats_zeilen) +
                 '</div>'
-                '<img src="wspr_radar_dl.png" alt="WSPR Ausbreitungsrad ab Deutschland">'
+                '<img src="wspr_radar_dl.png" alt="WSPR Ausbreitungsrad ab Deutschland (letzte 1 Stunde)">'
                 '</div>'
             )
-            print(f"WSPR-Sektor-Ausbreitungsrad erstellt ({len(df_rad)} Spots im 4.000-km-Radius).")
+            print(f"WSPR-Sektor-Ausbreitungsrad (1h) erstellt ({len(df_rad)} Spots im 4.000-km-Radius).")
 except Exception as e:
     print("Hinweis WSPR-Radar:", e)
 
