@@ -1860,6 +1860,192 @@ try:
 except Exception as e:
     print("Hinweis WSPR-Radar / WSPR-Karte:", e)
 
+# 3e. 160M-SPEZIAL: WSPR-AUSBREITUNG (24H, SENDEN AUS DL), D-SCHICHT-DÄMPFUNG & GREYLINE
+topband_160m_html = ""
+try:
+    now_berlin = datetime.now(ZoneInfo("Europe/Berlin"))
+    now_naive = now_berlin.replace(tzinfo=None)
+    sr_dt_160, noon_dt_160, ss_dt_160, sr_f2_160, ss_f2_160 = _berechne_sonnenzeiten_juliusruh(
+        now_berlin.date(), lat=51.1, lon=10.4, hoehe_km=300.0
+    )
+
+    # Greyline-Fenster (ca. +/- 45 Min. um Sonnenauf- und Sonnenuntergang am Boden)
+    greyline_fenster = []
+    for label_gl, ref_dt in [("Morgen-Greyline", sr_dt_160), ("Abend-Greyline", ss_dt_160)]:
+        if ref_dt is not None:
+            t_start = ref_dt - timedelta(minutes=45)
+            t_ende = ref_dt + timedelta(minutes=45)
+            greyline_fenster.append(
+                f"{label_gl}: <strong>{t_start.strftime('%H:%M')}–{t_ende.strftime('%H:%M')} Uhr</strong> (Sonne {ref_dt.strftime('%H:%M')})"
+            )
+
+    ist_greyline_aktiv = False
+    ist_tag_aktiv = False
+    for ref_dt in (sr_dt_160, ss_dt_160):
+        if ref_dt is not None and abs((now_naive - ref_dt).total_seconds()) <= 45 * 60:
+            ist_greyline_aktiv = True
+    if sr_dt_160 is not None and ss_dt_160 is not None and sr_dt_160 < now_naive < ss_dt_160:
+        ist_tag_aktiv = True
+
+    # D-Schicht-Dämpfung aus Tageslicht, GOES-Röntgenfluss und geomagnetischer Aktivität
+    flux_akt = float(globals().get("aktuell_flux", 1e-7))
+    ap_akt = float(globals().get("aktueller_ap", 10))
+    kp_akt = float(globals().get("aktueller_kp", max(1.0, ap_akt / 5.0)))
+    bz_akt = float(globals().get("akt_bz", 0.0))
+
+    if flux_akt >= 1e-4 or (ist_tag_aktiv and flux_akt >= 1e-5):
+        daempfung_lbl = "Stark erhöht (Flare / D-Schicht)"
+        daempfung_bg = "#f8d7da"
+        daempfung_fg = "#842029"
+    elif ist_tag_aktiv:
+        daempfung_lbl = "Hoch (Tagsüber / D-Schicht aktiv)"
+        daempfung_bg = "#fff3cd"
+        daempfung_fg = "#664d03"
+    elif ist_greyline_aktiv:
+        daempfung_lbl = "Übergang / Greyline (Dämpfung baut ab)"
+        daempfung_bg = "#e8f1fb"
+        daempfung_fg = "#1f4e78"
+    else:
+        daempfung_lbl = "Gering (Nacht / D-Schicht abgebaut)"
+        daempfung_bg = "#d1e7dd"
+        daempfung_fg = "#0f5132"
+
+    if ap_akt >= 30 or kp_akt >= 5.0 or bz_akt <= -7.0:
+        geomag_160_lbl = f"Gestört (Ap {ap_akt:.0f}, Kp {kp_akt:.1f}, Bz {bz_akt:+.1f} nT)"
+        geomag_160_bg = "#f8d7da"
+        geomag_160_fg = "#842029"
+    elif ap_akt >= 15 or kp_akt >= 3.5 or bz_akt <= -4.0:
+        geomag_160_lbl = f"Unruhig (Ap {ap_akt:.0f}, Kp {kp_akt:.1f}, Bz {bz_akt:+.1f} nT)"
+        geomag_160_bg = "#fff3cd"
+        geomag_160_fg = "#664d03"
+    else:
+        geomag_160_lbl = f"Ruhig (Ap {ap_akt:.0f}, Kp {kp_akt:.1f}, Bz {bz_akt:+.1f} nT)"
+        geomag_160_bg = "#d1e7dd"
+        geomag_160_fg = "#0f5132"
+
+    # WSPR 160m (band = 1) – letzte 24h, Senden aus DL
+    df_160 = pd.DataFrame()
+    if os.path.exists("wspr_160m_24h.json") and os.path.getsize("wspr_160m_24h.json") > 10:
+        df_160 = pd.read_json("wspr_160m_24h.json", lines=True)
+    else:
+        sql_160 = """
+        SELECT
+            time,
+            band,
+            tx_sign,
+            rx_sign,
+            distance,
+            azimuth,
+            snr
+        FROM wspr.rx
+        WHERE time >= now() - INTERVAL 24 HOUR
+          AND band = 1
+          AND (
+              tx_sign LIKE 'DA%' OR tx_sign LIKE 'DB%' OR tx_sign LIKE 'DC%' OR
+              tx_sign LIKE 'DD%' OR tx_sign LIKE 'DE%' OR tx_sign LIKE 'DF%' OR
+              tx_sign LIKE 'DG%' OR tx_sign LIKE 'DH%' OR tx_sign LIKE 'DJ%' OR
+              tx_sign LIKE 'DK%' OR tx_sign LIKE 'DL%' OR tx_sign LIKE 'DM%' OR
+              tx_sign LIKE 'DN%' OR tx_sign LIKE 'DO%' OR tx_sign LIKE 'DP%' OR
+              tx_sign LIKE 'DQ%' OR tx_sign LIKE 'DR%'
+          )
+          AND tx_lat BETWEEN 47.2 AND 55.1
+          AND tx_lon BETWEEN 5.8 AND 15.1
+          AND distance BETWEEN 50 AND 20000
+          AND azimuth BETWEEN 0 AND 360
+        ORDER BY time DESC
+        LIMIT 5000
+        FORMAT JSONEachRow
+        """
+        wspr_160_url = f"https://db1.wspr.live/?query={quote(sql_160.strip())}"
+        df_160 = pd.read_json(wspr_160_url, lines=True)
+
+    wspr_160_grafik_html = ""
+    wspr_160_stats_html = "<p style='margin:0.4rem 0 0;font-size:0.86rem;color:#555;'>Aktuell keine 160m-WSPR-Spots (24h, Senden aus DL) verfügbar.</p>"
+
+    if not df_160.empty:
+        df_160["time_utc"] = pd.to_datetime(df_160["time"], utc=True, errors="coerce")
+        df_160["time_de"] = df_160["time_utc"].dt.tz_convert("Europe/Berlin").dt.tz_localize(None)
+        df_160["distance"] = pd.to_numeric(df_160["distance"], errors="coerce")
+        df_160["azimuth"] = pd.to_numeric(df_160["azimuth"], errors="coerce")
+        df_160["snr"] = pd.to_numeric(df_160["snr"], errors="coerce")
+        df_160 = df_160.dropna(subset=["time_de", "distance", "azimuth", "snr"])
+
+        if len(df_160) >= 2:
+            max_dist_160 = int(df_160["distance"].max())
+            med_dist_160 = int(df_160["distance"].median())
+            max_snr_160 = float(df_160["snr"].max())
+            stand_160_str = df_160["time_de"].max().strftime("%d.%m.%Y %H:%M Uhr")
+
+            wspr_160_stats_html = (
+                f'<div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.85rem;font-size:0.83rem;">'
+                f'<span style="background:#eef4fa;color:#1f4e78;padding:3px 8px;border-radius:4px;border:1px solid #cdddec;"><strong>Spots (24h):</strong> {len(df_160)}</span>'
+                f'<span style="background:#eef4fa;color:#1f4e78;padding:3px 8px;border-radius:4px;border:1px solid #cdddec;"><strong>Top-Distanz:</strong> {max_dist_160:,} km</span>'.replace(",", ".") +
+                f'<span style="background:#eef4fa;color:#1f4e78;padding:3px 8px;border-radius:4px;border:1px solid #cdddec;"><strong>Median:</strong> {med_dist_160:,} km</span>'.replace(",", ".") +
+                f'<span style="background:#eef4fa;color:#1f4e78;padding:3px 8px;border-radius:4px;border:1px solid #cdddec;"><strong>Bestes SNR:</strong> {max_snr_160:+.0f} dB</span>'
+                f'<span style="background:#eef4fa;color:#1f4e78;padding:3px 8px;border-radius:4px;border:1px solid #cdddec;"><strong>Stand:</strong> {stand_160_str}</span>'
+                f'</div>'
+            )
+
+            fig_160 = plt.figure(figsize=(13.2, 5.4), dpi=150)
+            ax_pol_160 = fig_160.add_subplot(121, projection="polar")
+            ax_pol_160.set_theta_zero_location("N")
+            ax_pol_160.set_theta_direction(-1)
+
+            r_lim_160 = max(4000, int(np.ceil(min(12000, max_dist_160 * 1.1) / 1000.0)) * 1000)
+            sc_160 = ax_pol_160.scatter(
+                np.radians(df_160["azimuth"]),
+                np.minimum(df_160["distance"], r_lim_160),
+                c=df_160["snr"], cmap="viridis", s=34, alpha=0.88, edgecolors="#ffffff", linewidths=0.5
+            )
+            ax_pol_160.set_ylim(0, r_lim_160)
+            ax_pol_160.set_title("Richtung & Distanz ab DL (160m, 24h)", fontsize=10.5, fontweight="bold", pad=16, color="#1f4e78")
+            cbar_160 = fig_160.colorbar(sc_160, ax=ax_pol_160, pad=0.1, shrink=0.85)
+            cbar_160.set_label("SNR [dB]", fontsize=8.5)
+
+            ax_ts_160 = fig_160.add_subplot(122)
+            if sr_dt_160 is not None and ss_dt_160 is not None:
+                t_min_160, t_max_160 = df_160["time_de"].min(), df_160["time_de"].max()
+                ax_ts_160.axvspan(t_min_160, sr_dt_160, color="#dbeafe", alpha=0.35, label="Nacht / Dämmerung")
+                ax_ts_160.axvspan(ss_dt_160, t_max_160, color="#dbeafe", alpha=0.35)
+            ax_ts_160.scatter(df_160["time_de"], df_160["snr"], c=df_160["distance"], cmap="plasma", s=32, alpha=0.88)
+            ax_ts_160.set_title("SNR-Verlauf über die letzten 24h (MEZ/MESZ)", fontsize=10.5, fontweight="bold", pad=10, color="#1f4e78")
+            ax_ts_160.set_ylabel("SNR [dB]", fontsize=9.5)
+            ax_ts_160.set_xlabel("Ortszeit", fontsize=9.5)
+            ax_ts_160.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
+            ax_ts_160.grid(True, linestyle="--", alpha=0.35)
+            ax_ts_160.spines["top"].set_visible(False)
+            ax_ts_160.spines["right"].set_visible(False)
+
+            fig_160.text(
+                0.01, 0.01,
+                "Quelle: WSPR Live (db1.wspr.live) | 160m (1,8 MHz) – Senden aus DL (TX -> wo werden wir gehört, letzte 24h)",
+                fontsize=7.8, color="#555555"
+            )
+            plt.tight_layout(rect=[0, 0.03, 1, 1])
+            plt.savefig("wspr_160m_24h.png")
+            plt.close(fig_160)
+            wspr_160_grafik_html = '<img src="wspr_160m_24h.png" alt="160m WSPR Ausbreitung (24h, Senden aus DL)">'
+            print(f"160m-WSPR-Ansicht (24h) erstellt ({len(df_160)} Spots).")
+
+    greyline_text = " &bull; ".join(greyline_fenster) if greyline_fenster else "Sonnenzeiten nicht verfügbar"
+    topband_160m_html = (
+        '<div id="topband-160m" class="card">'
+        '<div class="card-head"><h2>160m-Spezial: WSPR-Ausbreitung (24h, Senden aus DL), D-Schicht-Dämpfung &amp; Greyline</h2><a href="#top">&uarr; Nach oben</a></div>'
+        '<div style="display:flex;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.8rem;">'
+        f'<div style="flex:1 1 250px;background:{daempfung_bg};color:{daempfung_fg};padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
+        f'<strong>D-Schicht-Dämpfung:</strong> {daempfung_lbl}</div>'
+        f'<div style="flex:1 1 250px;background:{geomag_160_bg};color:{geomag_160_fg};padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
+        f'<strong>Geomagnetik (Topband):</strong> {geomag_160_lbl}</div>'
+        f'<div style="flex:1 1 320px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
+        f'<strong>Greyline-Fenster (±45 min):</strong> {greyline_text}</div>'
+        '</div>'
+        + wspr_160_stats_html
+        + wspr_160_grafik_html +
+        '</div>'
+    )
+except Exception as e:
+    print("Hinweis 160m-Spezial:", e)
+
 def bewerte_baender_tag_nacht(sfu, ap):
     if ap >= 30:
         b10_tag = ("Gestört / Zu", "#f8d7da", "#842029")
@@ -1965,6 +2151,7 @@ html_teile = [
     '<a href="#skip-rechner">Tote Zone / Sprung</a>',
     '<a href="#wspr-radar">WSPR-Rad (DL)</a>',
     '<a href="#wspr-karte">WSPR-Karte (DL)</a>',
+    '<a href="#topband-160m">160m WSPR &amp; Greyline</a>',
     '<a href="#f107-30d">F10.7 (30 Tage)</a>',
     '<a href="#weltraum-30d">SN &amp; Ap (30 Tage)</a>',
     '<a href="#kp-30d">Kp-Index (3h / 30d)</a>',
@@ -1980,6 +2167,7 @@ html_teile = [
     skip_rechner_html,
     wspr_radar_html,
     wspr_karte_html,
+    topband_160m_html,
     '<div id="f107-30d" class="card"><div class="card-head"><h2>1. Solar Flux Index F10.7 – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="sfu_30tage.png" alt="Solar Flux F10.7 der letzten 30 Tage"></div>',
     '<div id="weltraum-30d" class="card"><div class="card-head"><h2>2. Sonnenfleckenzahl (SN) &amp; Ap-Index – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="weltraumwetter_30tage.png" alt="Sonnenfleckenzahl und Geomagnetischer Ap-Index der letzten 30 Tage"></div>',
     '<div id="kp-30d" class="card"><div class="card-head"><h2>3. Planetarer Kp-Index (3-Stunden-Intervalle, 30 Tage)</h2><a href="#top">&uarr; Nach oben</a></div><img src="kp_index_30tage.png" alt="Planetarer Kp-Index der letzten 30 Tage"></div>',
