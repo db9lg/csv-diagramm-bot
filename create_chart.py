@@ -1672,13 +1672,22 @@ try:
             ]
 
             if tab_rows:
+                # Überschrift direkt über der Tabelle in Achsenkoordinaten (rechts neben dem Polar-Plot)
+                ax_rad.text(
+                    1.08, 0.505,
+                    "aktuelles TOP-Band",
+                    transform=ax_rad.transAxes,
+                    ha="left", va="bottom",
+                    fontsize=9.0, fontweight="bold", color="#1f4e78"
+                )
+
                 tab_ax = ax_rad.table(
                     cellText=tab_rows,
                     colLabels=["Band", "Min", "Median", "Max", "n"],
                     colWidths=[0.14, 0.22, 0.23, 0.24, 0.17],
                     cellLoc="right",
                     colLoc="right",
-                    bbox=[1.08, 0.02, 0.58, 0.52]
+                    bbox=[1.08, 0.01, 0.58, 0.48]
                 )
                 tab_ax.auto_set_font_size(False)
                 tab_ax.set_fontsize(7.5)
@@ -1697,7 +1706,6 @@ try:
                         else:
                             cell.set_facecolor("#ffffff" if row_i % 2 == 1 else "#f8fafc")
                             cell.set_text_props(color="#222222", ha="right")
-
             fig_rad.text(
                 0.01, 0.01,
                 f"Quelle: WSPR Live (db1.wspr.live) | Spots DL gesamt (1h): {len(df_wspr)} ({len(df_rad)} ≤ 4.000 km) | Sektor-Mitten: 0° (345°–15°), 30° (15°–45°), ...",
