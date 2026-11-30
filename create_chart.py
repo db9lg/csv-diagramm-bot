@@ -1644,15 +1644,32 @@ try:
                 title_fontsize=8.3, fontsize=8.3, framealpha=0.95
             )
 
-            # Tabelle rechts unter der Bandlegende: echte 1h-Distanzen top-down pro Band
-            tab_baender = [b for b in band_reihenfolge if b in df_wspr["band_label"].unique()]
-            tab_rows = []
-            for b in tab_baender:
+            # Tabelle rechts unter der Bandlegende: echte 1h-Distanzen sortiert nach Top-Entfernung (Max absteigend)
+            band_stats_liste = []
+            for b in band_reihenfolge:
                 grp_b = df_wspr[df_wspr["band_label"] == b]
-                d_min = f"{int(grp_b['distance'].min()):,} km".replace(",", ".")
-                d_med = f"{int(grp_b['distance'].median()):,} km".replace(",", ".")
-                d_max = f"{int(grp_b['distance'].max()):,} km".replace(",", ".")
-                tab_rows.append([b, d_min, d_med, d_max, str(len(grp_b))])
+                if grp_b.empty:
+                    continue
+                d_min_num = int(grp_b["distance"].min())
+                d_med_num = int(grp_b["distance"].median())
+                d_max_num = int(grp_b["distance"].max())
+                band_stats_liste.append({
+                    "band": b,
+                    "min_num": d_min_num,
+                    "med_num": d_med_num,
+                    "max_num": d_max_num,
+                    "min_str": f"{d_min_num:,} km".replace(",", "."),
+                    "med_str": f"{d_med_num:,} km".replace(",", "."),
+                    "max_str": f"{d_max_num:,} km".replace(",", "."),
+                    "n": len(grp_b),
+                })
+
+            band_stats_liste.sort(key=lambda x: (-x["max_num"], -x["med_num"], -x["n"]))
+            tab_baender = [item["band"] for item in band_stats_liste]
+            tab_rows = [
+                [item["band"], item["min_str"], item["med_str"], item["max_str"], str(item["n"])]
+                for item in band_stats_liste
+            ]
 
             if tab_rows:
                 tab_ax = ax_rad.table(
