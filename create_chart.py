@@ -1467,6 +1467,7 @@ except Exception as e:
 # Richtung / Bedeutung: SENDEN aus DL (TX = deutsche Stationen -> wo werden wir gehört,
 # NICHT Empfang in DL). Geprüft anhand tx_sign (DA-DR) und tx_lat/tx_lon im Bereich DL.
 wspr_radar_html = ""
+wspr_karte_html = ""
 try:
     df_wspr = pd.DataFrame()
 
@@ -1479,6 +1480,8 @@ try:
             band,
             tx_sign,
             rx_sign,
+            rx_lat,
+            rx_lon,
             distance,
             azimuth,
             snr
@@ -1509,6 +1512,10 @@ try:
         df_wspr["azimuth"] = pd.to_numeric(df_wspr["azimuth"], errors="coerce")
         df_wspr["snr"] = pd.to_numeric(df_wspr["snr"], errors="coerce")
         df_wspr["band"] = pd.to_numeric(df_wspr["band"], errors="coerce")
+        if "rx_lat" in df_wspr.columns:
+            df_wspr["rx_lat"] = pd.to_numeric(df_wspr["rx_lat"], errors="coerce")
+        if "rx_lon" in df_wspr.columns:
+            df_wspr["rx_lon"] = pd.to_numeric(df_wspr["rx_lon"], errors="coerce")
         df_wspr = df_wspr.dropna(subset=["time", "distance", "azimuth", "snr", "band"])
 
         band_namen_wspr = {
@@ -1636,7 +1643,7 @@ try:
 
             stand_wspr_de = df_wspr["time"].max().tz_convert("Europe/Berlin").strftime("%d.%m.%Y %H:%M Uhr")
             ax_rad.set_title(
-                f"WSPR-Ausbreitungsrad ab Deutschland (DL) – 30°-Sektoren & 500-km-Ringe\nLetzte 1h (Stand: {stand_wspr_de})",
+                f"WSPR-Ausbreitungsrad ab Deutschland (DL) – Senden aus DL (Letzte 1h)\n30°-Sektoren & 500-km-Ringe (Stand: {stand_wspr_de})",
                 fontsize=12, fontweight="bold", pad=28, color="#1f4e78"
             )
             ax_rad.legend(
@@ -1674,10 +1681,9 @@ try:
             ]
 
             if tab_rows:
-                # Überschrift direkt über der Tabelle in Achsenkoordinaten (rechts neben dem Polar-Plot)
                 ax_rad.text(
                     1.08, 0.505,
-                    "TOP-Band der vletzten 1h ...",
+                    "aktuelles TOP-Band",
                     transform=ax_rad.transAxes,
                     ha="left", va="bottom",
                     fontsize=9.0, fontweight="bold", color="#1f4e78"
@@ -1708,6 +1714,7 @@ try:
                         else:
                             cell.set_facecolor("#ffffff" if row_i % 2 == 1 else "#f8fafc")
                             cell.set_text_props(color="#222222", ha="right")
+
             fig_rad.text(
                 0.01, 0.01,
                 f"Quelle: WSPR Live (db1.wspr.live) | Senden aus DL (TX -> wo werden wir gehört) | Spots DL gesamt (1h): {len(df_wspr)} ({len(df_rad)} ≤ 4.000 km)",
@@ -1732,19 +1739,126 @@ try:
 
             wspr_radar_html = (
                 '<div id="wspr-radar" class="card">'
-                '<div class="card-head"><h2>WSPR-Ausbreitungsrad ab Deutschland (Letzte 1h, 30°-Sektoren / 500-km-Ringe)</h2><a href="#top">&uarr; Nach oben</a></div>'
+                '<div class="card-head"><h2>WSPR-Ausbreitungsrad ab Deutschland (Senden aus DL, letzte 1h)</h2><a href="#top">&uarr; Nach oben</a></div>'
                 f'<p style="margin-top:0;margin-bottom:0.8rem;font-size:0.88rem;color:#555;">'
-                f'Empirische Empfangsberichte deutscher WSPR-Aussendungen (<strong>{len(df_wspr)} Spots</strong> der letzten Stunde, Stand: {stand_wspr_de}) '
-                f'in 12 Richtungssektoren (0° = Mitte Nord-Sektor 345°–15°) und 500-km-Entfernungsringen.</p>'
+                f'<strong>Senden aus DL (wo werden wir gehört):</strong> {len(df_wspr)} Empfangsberichte deutscher WSPR-Aussendungen '
+                f'der letzten Stunde (Stand: {stand_wspr_de}) in 12 Richtungssektoren (0° = Mitte Nord-Sektor 345°–15°) und 500-km-Entfernungsringen.</p>'
                 '<div style="display:flex;flex-wrap:wrap;gap:0.45rem;margin-bottom:0.9rem;">'
                 + "".join(band_stats_zeilen) +
                 '</div>'
-                '<img src="wspr_radar_dl.png" alt="WSPR Ausbreitungsrad ab Deutschland (letzte 1 Stunde)">'
+                '<img src="wspr_radar_dl.png" alt="WSPR Ausbreitungsrad ab Deutschland (Senden aus DL, letzte 1 Stunde)">'
                 '</div>'
             )
-            print(f"WSPR-Sektor-Ausbreitungsrad (1h) erstellt ({len(df_rad)} Spots im 4.000-km-Radius).")
+            print(f"WSPR-Sektor-Ausbreitungsrad (1h, Senden aus DL) erstellt ({len(df_rad)} Spots im 4.000-km-Radius).")
+
+        # 3d. WELT-/ÜBERSICHTSKARTE: WO DEUTSCHE STATIONEN GEHÖRT WERDEN (LETZTE 1H)
+        # Richtung / Bedeutung: SENDEN aus DL (TX = deutsche Stationen -> wo werden wir gehört,
+        # NICHT Empfang in DL). Zeigt die Empfangsorte (rx_lat, rx_lon) der letzten 1h.
+        if "rx_lat" in df_wspr.columns and "rx_lon" in df_wspr.columns:
+            df_rx_map = df_wspr.dropna(subset=["rx_lat", "rx_lon"]).copy()
+            df_rx_map = df_rx_map[
+                df_rx_map["rx_lat"].between(-85.0, 85.0) &
+                df_rx_map["rx_lon"].between(-180.0, 180.0) &
+                ~((df_rx_map["rx_lat"] == 0.0) & (df_rx_map["rx_lon"] == 0.0))
+            ]
+
+            if len(df_rx_map) >= 1:
+                fig_wk, ax_wk = plt.subplots(figsize=(12.2, 6.0), dpi=150)
+                ax_wk.set_facecolor("#e8f1f8")
+
+                wk_lon_min, wk_lon_max = -180.0, 180.0
+                wk_lat_min, wk_lat_max = -60.0, 80.0
+
+                shp_kandidaten_wk = [
+                    "ne_50m_admin_0_countries.shp",
+                    "ne_110m_admin_0_countries.shp",
+                ]
+                shp_gefunden_wk = next((p for p in shp_kandidaten_wk if os.path.exists(p)), None)
+                shp_linien_wk = (
+                    _lese_shp_linien_in_box(shp_gefunden_wk, wk_lon_min, wk_lon_max, wk_lat_min, wk_lat_max)
+                    if shp_gefunden_wk else []
+                )
+
+                if shp_linien_wk:
+                    lc_wk = LineCollection(shp_linien_wk, colors="#475569", linewidths=0.75, alpha=0.85, zorder=2)
+                    ax_wk.add_collection(lc_wk)
+                    umrisse_quelle_wk = os.path.basename(shp_gefunden_wk)
+                else:
+                    for poly in EUROPA_UMRISSE:
+                        px = [pt[0] for pt in poly]
+                        py = [pt[1] for pt in poly]
+                        ax_wk.plot(px, py, color="#475569", linewidth=1.0, alpha=0.85, zorder=2)
+                    umrisse_quelle_wk = "schematische Umrisse"
+
+                # Verbindungslinien von Mitteleuropa (ca. 10.4°E, 51.1°N) zu den Empfangsorten
+                dl_lon, dl_lat = 10.4, 51.1
+                for _, row_rx in df_rx_map.iterrows():
+                    b_lbl = row_rx["band_label"]
+                    col_b = band_farben_wspr.get(b_lbl, "#1f4e78")
+                    # Datumsgrenzen-Sprünge bei weiten Linien vermeiden
+                    if abs(float(row_rx["rx_lon"]) - dl_lon) < 160.0:
+                        ax_wk.plot(
+                            [dl_lon, float(row_rx["rx_lon"])],
+                            [dl_lat, float(row_rx["rx_lat"])],
+                            color=col_b, linewidth=0.55, alpha=0.35, zorder=2
+                        )
+
+                aktive_baender_karte = []
+                for b_lbl in band_reihenfolge:
+                    sub_b = df_rx_map[df_rx_map["band_label"] == b_lbl]
+                    if sub_b.empty:
+                        continue
+                    aktive_baender_karte.append(b_lbl)
+                    ax_wk.scatter(
+                        sub_b["rx_lon"], sub_b["rx_lat"],
+                        s=34, c=band_farben_wspr.get(b_lbl, "#1f4e78"),
+                        edgecolors="#ffffff", linewidths=0.7, alpha=0.9,
+                        label=f"{b_lbl} (n={len(sub_b)})", zorder=4
+                    )
+
+                # Markierung Senderregion Deutschland
+                ax_wk.scatter(
+                    [dl_lon], [dl_lat],
+                    s=75, marker="*", c="#facc15", edgecolors="#111111",
+                    linewidths=0.9, label="TX: Deutschland (DL)", zorder=5
+                )
+
+                stand_wk_de = df_rx_map["time"].max().tz_convert("Europe/Berlin").strftime("%d.%m.%Y %H:%M Uhr")
+                ax_wk.set_xlim(wk_lon_min, wk_lon_max)
+                ax_wk.set_ylim(wk_lat_min, wk_lat_max)
+                ax_wk.set_xlabel("Geografische Länge [°]", fontsize=9.5)
+                ax_wk.set_ylabel("Geografische Breite [°]", fontsize=9.5)
+                ax_wk.set_title(
+                    f"WSPR-Empfangsorte deutscher Aussendungen (Senden aus DL – Letzte 1h)\nWo werden wir gehört? (n={len(df_rx_map)} Spots, Stand: {stand_wk_de})",
+                    fontsize=12, fontweight="bold", pad=12, color="#1f4e78"
+                )
+                ax_wk.grid(True, linestyle="--", linewidth=0.6, color="#94a3b8", alpha=0.5, zorder=1)
+                ax_wk.spines["top"].set_visible(False)
+                ax_wk.spines["right"].set_visible(False)
+                ax_wk.legend(loc="lower left", fontsize=8.0, ncol=2, framealpha=0.92)
+
+                fig_wk.text(
+                    0.01, 0.01,
+                    f"Quelle: WSPR Live (db1.wspr.live) | Senden aus DL (TX -> wo werden wir gehört) | Empfangsorte (1h): {len(df_rx_map)} | Umrisse: {umrisse_quelle_wk}",
+                    fontsize=7.8, color="#555555"
+                )
+
+                plt.tight_layout(rect=[0, 0.03, 1, 1])
+                plt.savefig("wspr_gehoert_dl_1h.png")
+                plt.close(fig_wk)
+
+                wspr_karte_html = (
+                    '<div id="wspr-karte" class="card">'
+                    '<div class="card-head"><h2>WSPR-Karte: Wo deutsche Stationen gehört werden (Senden aus DL, letzte 1h)</h2><a href="#top">&uarr; Nach oben</a></div>'
+                    f'<p style="margin-top:0;margin-bottom:0.8rem;font-size:0.88rem;color:#555;">'
+                    f'<strong>Senden aus DL (wo werden wir gehört):</strong> Geografische Verteilung der {len(df_rx_map)} Empfangsberichte '
+                    f'deutscher WSPR-Sender aus der letzten Stunde (Stand: {stand_wk_de}).</p>'
+                    '<img src="wspr_gehoert_dl_1h.png" alt="WSPR Karte wo deutsche Stationen gehört werden (letzte 1 Stunde)">'
+                    '</div>'
+                )
+                print(f"WSPR-Karte (Senden aus DL, 1h) erstellt ({len(df_rx_map)} Empfangsorte).")
 except Exception as e:
-    print("Hinweis WSPR-Radar:", e)
+    print("Hinweis WSPR-Radar / WSPR-Karte:", e)
 
 def bewerte_baender_tag_nacht(sfu, ap):
     if ap >= 30:
