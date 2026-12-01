@@ -793,8 +793,9 @@ try:
 except Exception as e:
     print("Hinweis Sonnenwind:", e)
 
-# DIAGRAMM 6: MUF(3000) & foF2 Verlauf über Juliusruh (Eigene 24h-Historie)
+# DIAGRAMM 6: MUF(3000) & foF2 Verlauf über Juliusruh (Eigene 24h- & 7d-Historie)
 juliusruh_card_html = ""
+juliusruh_7d_html = ""
 
 def _berechne_sonnenzeiten_juliusruh(datum_tag, lat=54.63, lon=13.38, hoehe_km=300.0):
     """
@@ -903,10 +904,12 @@ try:
     df_verlauf = df_verlauf[df_verlauf["time_dt"] >= grenze_7d]
     df_verlauf[["time", "station", "muf", "fof2"]].to_csv("ionosonden_verlauf.csv", index=False)
 
-    df_jr = df_verlauf[df_verlauf["station"] == "JR055"].copy()
-    if not df_jr.empty:
-        max_t = df_jr["time_dt"].max()
-        df_jr = df_jr[df_jr["time_dt"] >= (max_t - pd.Timedelta(hours=24))].copy()
+    df_jr_all7d = df_verlauf[df_verlauf["station"] == "JR055"].copy()
+    df_jr = pd.DataFrame()
+    if not df_jr_all7d.empty:
+        max_t = df_jr_all7d["time_dt"].max()
+        df_jr_all7d = df_jr_all7d[df_jr_all7d["time_dt"] >= (max_t - pd.Timedelta(days=7))].copy()
+        df_jr = df_jr_all7d[df_jr_all7d["time_dt"] >= (max_t - pd.Timedelta(hours=24))].copy()
 
     # Effektive F2-Höhe [km] automatisch aus Ionosonden (JR055 bevorzugt, sonst Mitteleuropa, Fallback 300 km)
     h_f2_km = 300.0
@@ -932,19 +935,21 @@ try:
             h_f2_km = float(np.clip(1490.0 / m_fak - 176.0, 230.0, 390.0))
             break
 
-    print(f"Juliusruh-24h-Einträge: {len(df_jr)} | Geschätzte F2-Höhe: {h_f2_km:.0f} km")
+    h_label = f"~{h_f2_km:.0f} km"
+    print(f"Juliusruh-24h-Einträge: {len(df_jr)} | Juliusruh-7d-Einträge: {len(df_jr_all7d)} | Geschätzte F2-Höhe: {h_f2_km:.0f} km")
+
+    af_baender = [
+        (28.0, "10m (28 MHz)", "#d62728"),
+        (24.9, "12m (24,9 MHz)", "#e377c2"),
+        (21.0, "15m (21 MHz)", "#ff7f0e"),
+        (18.1, "17m (18,1 MHz)", "#bcbd22"),
+        (14.0, "20m (14 MHz)", "#2ca02c"),
+        (10.1, "30m (10,1 MHz)", "#17becf"),
+        (7.0,  "40m (7 MHz)", "#7f7f7f"),
+    ]
 
     if len(df_jr) >= 2:
         fig6, ax6 = plt.subplots(figsize=(12, 5.0), dpi=150)
-        af_baender = [
-            (28.0, "10m (28 MHz)", "#d62728"),
-            (24.9, "12m (24,9 MHz)", "#e377c2"),
-            (21.0, "15m (21 MHz)", "#ff7f0e"),
-            (18.1, "17m (18,1 MHz)", "#bcbd22"),
-            (14.0, "20m (14 MHz)", "#2ca02c"),
-            (10.1, "30m (10,1 MHz)", "#17becf"),
-            (7.0,  "40m (7 MHz)", "#7f7f7f"),
-        ]
         y_obergrenze = max(32.0, float(df_jr["muf"].max()) + 3.0)
         for freq, label, col in af_baender:
             if freq <= y_obergrenze:
@@ -977,7 +982,6 @@ try:
             | {xlim_min_dt.date(), xlim_max_dt.date()}
         )
         lbl_f2_licht = lbl_sr_f2 = lbl_ss_f2 = lbl_sr = lbl_noon = lbl_ss = False
-        h_label = f"~{h_f2_km:.0f} km"
 
         for tag in tage_im_fenster:
             sr_dt, noon_dt, ss_dt, sr_f2_dt, ss_f2_dt = _berechne_sonnenzeiten_juliusruh(
@@ -1067,6 +1071,81 @@ try:
         plt.savefig("juliusruh_muf_24h.png")
         plt.close(fig6)
         juliusruh_card_html = '<div style="margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid #eef2f6;"><img src="juliusruh_muf_24h.png" alt="MUF(3000) und foF2 Verlauf über Juliusruh (24h)"></div>'
+
+    # DIAGRAMM 6b: MUF(3000) & foF2 Verlauf über Juliusruh (Letzte 7 Tage)
+    if len(df_jr_all7d) >= 2:
+        max_t_7d = df_jr_all7d["time_dt"].max()
+        fig6_7d, ax6_7d = plt.subplots(figsize=(12, 5.0), dpi=150)
+        y_ober_7d = max(32.0, float(df_jr_all7d["muf"].max()) + 3.0)
+
+        for freq, label, col in af_baender:
+            if freq <= y_ober_7d:
+                ax6_7d.axhline(freq, color=col, linestyle=":", linewidth=1.0, alpha=0.75)
+                ax6_7d.text(df_jr_all7d["time_dt"].min(), freq + 0.3, f" {label}", color=col, fontsize=8, fontweight="bold")
+
+        ax6_7d.plot(
+            df_jr_all7d["time_dt"], df_jr_all7d["muf"],
+            marker="o", markersize=3.2, linewidth=1.9, color="#1f4e78",
+            label="MUF(3000)F₂ [MHz] (3.000 km Sprung)"
+        )
+        ax6_7d.plot(
+            df_jr_all7d["time_dt"], df_jr_all7d["fof2"],
+            marker="s", markersize=2.8, linewidth=1.4, color="#5b9bd5", linestyle="--",
+            label="f₀F₂ [MHz] (Steilstrahlung / NVIS)"
+        )
+
+        ax6_7d.set_ylim(2, y_ober_7d)
+        ax6_7d.set_title(
+            f"Ionosonde Juliusruh (Rügen) – MUF(3000) & f₀F₂ Verlauf der letzten 7 Tage (Stand: {max_t_7d.strftime('%d.%m.%Y %H:%M')} Uhr)",
+            fontsize=12, fontweight="bold", pad=12
+        )
+        ax6_7d.set_ylabel("Frequenz [MHz]", fontsize=10)
+        ax6_7d.set_xlabel("Datum / Ortszeit (MEZ / MESZ)", fontsize=10)
+        ax6_7d.xaxis.set_major_formatter(mdates.DateFormatter("%d.%m. %H:%M"))
+        ax6_7d.xaxis.set_major_locator(mdates.HourLocator(interval=12))
+        ax6_7d.tick_params(axis="x", rotation=30, labelsize=8.5)
+        ax6_7d.grid(True, linestyle="--", alpha=0.35)
+        ax6_7d.spines["top"].set_visible(False)
+        ax6_7d.spines["right"].set_visible(False)
+
+        xlim7_min_dt = mdates.num2date(ax6_7d.get_xlim()[0]).replace(tzinfo=None)
+        xlim7_max_dt = mdates.num2date(ax6_7d.get_xlim()[1]).replace(tzinfo=None)
+        tage_7d = sorted(
+            {dt.date() for dt in df_jr_all7d["time_dt"]}
+            | {xlim7_min_dt.date(), xlim7_max_dt.date()}
+        )
+        lbl7_f2 = lbl7_noon = False
+        for tag in tage_7d:
+            _, noon_dt, _, sr_f2_dt, ss_f2_dt = _berechne_sonnenzeiten_juliusruh(
+                tag, hoehe_km=h_f2_km
+            )
+            if sr_f2_dt is not None and ss_f2_dt is not None:
+                s_span = max(sr_f2_dt, xlim7_min_dt)
+                e_span = min(ss_f2_dt, xlim7_max_dt)
+                if s_span < e_span:
+                    ax6_7d.axvspan(
+                        s_span, e_span,
+                        color="#e3f2fd", alpha=0.38, zorder=0,
+                        label=f"Sonnenlicht in {h_label} F2-Höhe" if not lbl7_f2 else None
+                    )
+                    lbl7_f2 = True
+            if noon_dt is not None and xlim7_min_dt <= noon_dt <= xlim7_max_dt:
+                ax6_7d.axvline(
+                    noon_dt, color="#d4ac0d", linestyle="-.", linewidth=1.0, alpha=0.7,
+                    label="High Noon / Kulmination" if not lbl7_noon else None
+                )
+                lbl7_noon = True
+
+        ax6_7d.legend(loc="upper left", fontsize=8.5, framealpha=0.9)
+        fig6_7d.text(
+            0.01, 0.01,
+            f"Quelle: Ionosonde Juliusruh (JR055 / IAP Kühlungsborn) via KC2G – Eigene Verlaufsaufzeichnung (7 Tage) | F2-Höhe {h_label}",
+            fontsize=8, color="#555555"
+        )
+        plt.tight_layout(rect=[0, 0.03, 1, 1])
+        plt.savefig("juliusruh_muf_7d.png")
+        plt.close(fig6_7d)
+        juliusruh_7d_html = '<div style="margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid #eef2f6;"><img src="juliusruh_muf_7d.png" alt="MUF(3000) und foF2 Verlauf über Juliusruh (7 Tage)"></div>'
 
 except Exception as e:
     import traceback
@@ -1363,10 +1442,10 @@ try:
     if karten_sonden:
         ionosonden_block_html = (
             '<div id="europa-sonden" class="card">'
-            '<div class="card-head"><h2>Europäische Ionosonden – Live-MUF(3000), 24h-Verlauf &amp; Europa-Karte</h2><a href="#top">&uarr; Nach oben</a></div>'
+            '<div class="card-head"><h2>Europäische Ionosonden – Live-MUF(3000), 24h- &amp; 7d-Verlauf &amp; Europa-Karte</h2><a href="#top">&uarr; Nach oben</a></div>'
             '<div style="display: flex; flex-wrap: wrap; gap: 0.75rem;">'
             + "".join(karten_sonden) +
-            '</div>' + juliusruh_card_html + europa_mufd_card_html + '</div>'
+            '</div>' + juliusruh_card_html + juliusruh_7d_html + europa_mufd_card_html + '</div>'
         )
 
 except Exception as e:
