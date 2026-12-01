@@ -2785,6 +2785,21 @@ except Exception as e:
 
 jetzt_de = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M Uhr (%Z)")
 
+info_box_eintraege = [
+    '<li><strong>Aktueller Hinweis:</strong> Hier kannst du kurze Beobachtungen oder Hinweise zur Ausbreitung eintragen.</li>',
+    '<li><strong>WSPR / Ionosphäre:</strong> Bei fehlenden 24h-Daten greifen die vorhandenen Diagramme und Live-Sonden automatisch weiter.</li>',
+    # '<li><strong>Ausgeblendeter Punkt:</strong> Mit # am Zeilenanfang leicht deaktivierbar.</li>',
+]
+
+info_box_liste_html = (
+    '<div id="hinweise-liste" class="info-box-liste">'
+    '<h2>Hinweise &amp; Lagebericht</h2>'
+    '<ul>'
+    + "".join(info_box_eintraege) +
+    '</ul>'
+    '</div>'
+) if info_box_eintraege else ""
+
 html_teile = [
     '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">',
     '<title>HF-Ausbreitung, Ionosphäre &amp; Weltraumwetter</title>',
@@ -2837,6 +2852,8 @@ html_teile = [
     '<a href="#k9la-vergleich">K9LA Zyklusvergleich</a>',
     '<a href="#k9la-stoerungen">K9LA Störtage</a>',
     '</nav>',
+    globals().get("info_box_liste_html", ""),
+    f'<div id="baender" class="band-grid">{band_karten_html}</div>',
     f'<div id="baender" class="band-grid">{band_karten_html}</div>',
     globals().get("ionosonden_block_html", ""),
     globals().get("skip_rechner_html", ""),
