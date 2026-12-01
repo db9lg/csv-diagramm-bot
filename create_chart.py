@@ -2832,6 +2832,168 @@ except Exception as e:
     import traceback
     print("Hinweis MUF vs. WSPR-Distanz (24h):", e)
     traceback.print_exc()
+
+# 3i. TAGESVERLAUF (24H): MUF(3000) VS. HÖCHSTE WSPR-FREQUENZ (DL)
+muf_vs_wspr_freq_html = ""
+try:
+    df_wspr_f_24h = pd.DataFrame()
+    if os.path.exists("wspr_dl_24h.json") and os.path.getsize("wspr_dl_24h.json") > 10:
+        df_wspr_f_24h = pd.read_json("wspr_dl_24h.json", lines=True)
+    else:
+        try:
+            sql_wspr_f_24h = """
+            SELECT
+                time,
+                band,
+                tx_sign,
+                rx_sign,
+                tx_freq,
+                snr
+            FROM wspr.rx
+            WHERE time >= now() - INTERVAL 24 HOUR
+              AND (
+                  tx_sign LIKE 'DA%' OR tx_sign LIKE 'DB%' OR tx_sign LIKE 'DC%' OR
+                  tx_sign LIKE 'DD%' OR tx_sign LIKE 'DE%' OR tx_sign LIKE 'DF%' OR
+                  tx_sign LIKE 'DG%' OR tx_sign LIKE 'DH%' OR tx_sign LIKE 'DJ%' OR
+                  tx_sign LIKE 'DK%' OR tx_sign LIKE 'DL%' OR tx_sign LIKE 'DM%' OR
+                  tx_sign LIKE 'DN%' OR tx_sign LIKE 'DO%' OR tx_sign LIKE 'DP%' OR
+                  tx_sign LIKE 'DQ%' OR tx_sign LIKE 'DR%'
+              )
+              AND tx_lat BETWEEN 47.2 AND 55.1
+              AND tx_lon BETWEEN 5.8 AND 15.1
+              AND tx_freq > 0
+            ORDER BY time ASC
+            LIMIT 25000
+            FORMAT JSONEachRow
+            """
+            wspr_f_url = f"https://db1.wspr.live/?query={quote(sql_wspr_f_24h.strip())}"
+            df_wspr_f_24h = pd.read_json(wspr_f_url, lines=True)
+        except Exception as e_wfreq:
+            print("Hinweis WSPR-Frequenz 24h Abfrage:", e_wfreq)
+
+    df_muf_f_24h = pd.DataFrame()
+    if "df_jr" in globals() and isinstance(globals()["df_jr"], pd.DataFrame) and not globals()["df_jr"].empty:
+        df_muf_f_24h = globals()["df_jr"][["time_dt", "muf"]].dropna().sort_values("time_dt").copy()
+
+    # Frequenzspalte vereinheitlichen (MHz)
+    freq_col = None
+    for cand in ["tx_freq", "freq", "frequency"]:
+        if not df_wspr_f_24h.empty and cand in df_wspr_f_24h.columns:
+            freq_col = cand
+            break
+
+    if not df_wspr_f_24h.empty and freq_col is not None and not df_muf_f_24h.empty:
+        t_raw_f = pd.to_datetime(df_wspr_f_24h["time"], utc=True, errors="coerce")
+        df_wspr_f_24h["t_freq"] = t_raw_f.dt.tz_convert("Europe/Berlin").dt.tz_localize(None)
+
+        f_num = pd.to_numeric(df_wspr_f_24h[freq_col], errors="coerce")
+        df_wspr_f_24h["freq_mhz"] = np.where(f_num > 1000.0, f_num / 1e6, f_num)
+        df_wspr_f_24h = df_wspr_f_24h.dropna(subset=["t_freq", "freq_mhz"]).copy()
+        df_wspr_f_24h = df_wspr_f_24h[df_wspr_f_24h["freq_mhz"].between(1.8, 60.0)].sort_values("t_freq")
+
+        t_start_f = df_muf_f_24h["time_dt"].min()
+        t_ende_f = df_muf_f_24h["time_dt"].max()
+
+        df_f_win = df_wspr_f_24h[
+            (df_wspr_f_24h["t_freq"] >= t_start_f - pd.Timedelta(minutes=30)) &
+            (df_wspr_f_24h["t_freq"] <= t_ende_f + pd.Timedelta(minutes=30))
+        ].copy()
+
+        if not df_f_win.empty:
+            df_f_win["hour_bin"] = df_f_win["t_freq"].dt.floor("1h")
+            df_f_hourly = (
+                df_f_win.groupby("hour_bin", as_index=False)
+                .agg(
+                    max_freq_mhz=("freq_mhz", "max"),
+                    spots=("freq_mhz", "count"),
+                )
+                .sort_values("hour_bin")
+                .reset_index(drop=True)
+            )
+            df_f_hourly["time_bin_mid"] = df_f_hourly["hour_bin"] + pd.Timedelta(minutes=30)
+
+            akt_muf_f = float(df_muf_f_24h["muf"].tail(1).mean())
+            max_muf_f_24h = float(df_muf_f_24h["muf"].max())
+            max_wspr_mhz_24h = float(df_f_hourly["max_freq_mhz"].max())
+            akt_wspr_mhz_1h = float(df_f_hourly["max_freq_mhz"].tail(1).mean())
+
+            fig_mf, ax_mf = plt.subplots(figsize=(12, 5.3), dpi=150)
+
+            ax_mf.bar(
+                df_f_hourly["time_bin_mid"], df_f_hourly["max_freq_mhz"],
+                width=0.034, color="#d97706", alpha=0.22,
+                edgecolor="#b45309", linewidth=0.8,
+                label="Höchste WSPR-Frequenz (1h-Max, Senden aus DL) [MHz]", zorder=1
+            )
+            ax_mf.step(
+                df_f_hourly["time_bin_mid"], df_f_hourly["max_freq_mhz"],
+                where="mid", color="#b45309", linewidth=1.8, alpha=0.9,
+                label="Stufenverlauf höchste aktive WSPR-Frequenz [MHz]", zorder=3
+            )
+            ax_mf.scatter(
+                df_f_hourly["time_bin_mid"], df_f_hourly["max_freq_mhz"],
+                color="#b45309", s=26, zorder=4
+            )
+            ax_mf.plot(
+                df_muf_f_24h["time_dt"], df_muf_f_24h["muf"],
+                color="#1f4e78", linewidth=2.4, marker="o", markersize=3.8,
+                label="MUF(3000)F₂ Juliusruh [MHz]", zorder=5
+            )
+
+            y_top_f = max(32.0, max_muf_f_24h + 3.0, max_wspr_mhz_24h + 3.0)
+            ax_mf.set_ylim(1.0, y_top_f)
+            ax_mf.set_xlim(t_start_f, t_ende_f)
+
+            ax_mf.set_ylabel("Frequenz [MHz]", fontsize=10, fontweight="bold", color="#1f4e78")
+            ax_mf.set_xlabel("Ortszeit (MEZ / MESZ)", fontsize=10)
+            ax_mf.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
+            ax_mf.xaxis.set_major_locator(mdates.HourLocator(interval=2))
+            ax_mf.tick_params(axis="x", rotation=30, labelsize=8.5)
+
+            ax_mf.set_title(
+                f"Tagesverlauf (24h): MUF(3000) Juliusruh vs. höchste WSPR-Frequenz ab DL (Stand: {t_ende_f.strftime('%d.%m.%Y %H:%M')} Uhr)",
+                fontsize=12, fontweight="bold", pad=12, color="#1f4e78"
+            )
+            ax_mf.grid(True, linestyle="--", alpha=0.35, zorder=0)
+            ax_mf.spines["top"].set_visible(False)
+            ax_mf.legend(loc="upper left", fontsize=8.3, framealpha=0.92)
+
+            fig_mf.text(
+                0.01, 0.01,
+                "Quellen: Ionosonde Juliusruh (JR055) via KC2G & WSPR Live (db1.wspr.live, Senden aus DL, höchste funktionierende Spot-Frequenz pro Stunde)",
+                fontsize=7.8, color="#555555"
+            )
+            plt.tight_layout(rect=[0, 0.03, 1, 1])
+            plt.savefig("muf_vs_wspr_frequenz.png")
+            plt.close(fig_mf)
+
+            muf_vs_wspr_freq_html = (
+                '<div id="muf-vs-wspr-frequenz" class="card">'
+                '<div class="card-head"><h2>Tagesverlauf (24h): MUF(3000) vs. höchste WSPR-Frequenzen</h2><a href="#top">&uarr; Nach oben</a></div>'
+                + _info_details_html(
+                    "Direkter Vergleich in MHz im selben 24h-Fenster: MUF(3000)F₂ über Juliusruh im Verhältnis zur jeweils höchsten Frequenz, auf der WSPR-Verbindungen aus DL erfolgreich gemeldet wurden.",
+                    "Juliusruh-MUF-Verlauf (<code>JR055</code>) sowie 24h-WSPR-Frequenzen aus DL aus <code>wspr_dl_24h.json</code> bzw. <code>db1.wspr.live</code>.",
+                    "Alle gültigen WSPR-Spots aus DL im 24h-Zeitraum von Juliusruh werden in 1h-Blöcke unterteilt; pro Stunde wird die höchste Frequenz (<code>max_freq_mhz</code>) ermittelt."
+                ) +
+                '<div style="display:flex;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.8rem;">'
+                f'<div style="flex:1 1 200px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
+                f'<strong>Aktuelle MUF(3000):</strong> {akt_muf_f:.1f} MHz (24h-Max: {max_muf_f_24h:.1f} MHz)</div>'
+                f'<div style="flex:1 1 200px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
+                f'<strong>24h-Max WSPR-Frequenz:</strong> {max_wspr_mhz_24h:.2f} MHz</div>'
+                f'<div style="flex:1 1 200px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
+                f'<strong>Letzte Stunde Max-Frequenz:</strong> {akt_wspr_mhz_1h:.2f} MHz</div>'
+                f'<div style="flex:1 1 240px;background:#e8f1fb;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
+                f'<strong>Ausgewertete 1h-Fenster:</strong> {len(df_f_hourly)}h</div>'
+                '</div>'
+                '<img src="muf_vs_wspr_frequenz.png" alt="Tagesverlauf MUF(3000) und höchste WSPR-Frequenzen">'
+                '</div>'
+            )
+            print(f"24h-Diagramm MUF vs. WSPR-Frequenz erstellt (Max: {max_wspr_mhz_24h:.2f} MHz).")
+except Exception as e:
+    import traceback
+    print("Hinweis MUF vs. WSPR-Frequenz (24h):", e)
+    traceback.print_exc()
+    
 jetzt_de = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M Uhr (%Z)")
 
 html_teile = [
