@@ -2387,6 +2387,142 @@ for band_name, (st_tag, bg_tag, txt_tag), (st_nacht, bg_nacht, txt_nacht) in bae
         f'</div></div>'
     )
 
+# 3g. GEGENÜBERSTELLUNG: MUF(3000) VS. NUTZBARE FREQUENZ AUS WSPR-DATEN
+muf_vs_wspr_html = ""
+try:
+    wspr_band_freq_mhz = {
+        -1: 0.137,
+        0: 0.474,
+        1: 1.836,
+        3: 3.594,
+        5: 5.287,
+        7: 7.038,
+        10: 10.138,
+        14: 14.095,
+        18: 18.104,
+        21: 21.094,
+        24: 24.924,
+        28: 28.124,
+        50: 50.293,
+    }
+
+    # Verfügbare WSPR-Spots aus 1h (bevorzugt) oder 24h (160m) zusammenführen
+    df_wspr_vergleich = pd.DataFrame()
+    if "df_wspr" in globals() and isinstance(df_wspr, pd.DataFrame) and not df_wspr.empty:
+        df_wspr_vergleich = df_wspr.copy()
+    elif "df_160" in globals() and isinstance(df_160, pd.DataFrame) and not df_160.empty:
+        df_wspr_vergleich = df_160.copy()
+
+    muf_vergleich_mhz = float(globals().get("muf_ref", np.nan))
+    if not np.isfinite(muf_vergleich_mhz) and "df_jr" in globals() and not df_jr.empty:
+        muf_vergleich_mhz = float(df_jr["muf"].tail(1).mean())
+
+    if not df_wspr_vergleich.empty and np.isfinite(muf_vergleich_mhz):
+        df_wspr_vergleich["band"] = pd.to_numeric(df_wspr_vergleich["band"], errors="coerce")
+        df_wspr_vergleich["freq_mhz"] = df_wspr_vergleich["band"].map(wspr_band_freq_mhz)
+        df_wspr_vergleich = df_wspr_vergleich.dropna(subset=["freq_mhz", "band"]).copy()
+
+        if not df_wspr_vergleich.empty:
+            grp_freq = (
+                df_wspr_vergleich.groupby(["band", "freq_mhz"], as_index=False)
+                .agg(
+                    spots=("freq_mhz", "count"),
+                    max_km=("distance", "max") if "distance" in df_wspr_vergleich.columns else ("freq_mhz", "count"),
+                    med_snr=("snr", "median") if "snr" in df_wspr_vergleich.columns else ("freq_mhz", "count"),
+                )
+                .sort_values("freq_mhz")
+                .reset_index(drop=True)
+            )
+
+            wspr_max_mhz = float(grp_freq["freq_mhz"].max())
+            wspr_p90_mhz = float(np.percentile(df_wspr_vergleich["freq_mhz"], 90))
+            diff_mhz = wspr_max_mhz - muf_vergleich_mhz
+
+            if diff_mhz > 1.5:
+                abgleich_bewertung = f"WSPR über MUF (+{diff_mhz:.1f} MHz – Sporadic-E / DX-Spitze)"
+                abgleich_bg = "#fff3cd"
+                abgleich_fg = "#664d03"
+            elif diff_mhz >= -2.0:
+                abgleich_bewertung = f"Nahe MUF ({diff_mhz:+.1f} MHz – oberes Bandfenster aktiv)"
+                abgleich_bg = "#d1e7dd"
+                abgleich_fg = "#0f5132"
+            else:
+                abgleich_bewertung = f"Unterhalb MUF ({diff_mhz:+.1f} MHz – reguläre F2-Nutzung)"
+                abgleich_bg = "#eef4fa"
+                abgleich_fg = "#1f4e78"
+
+            fig_mv, ax_mv = plt.subplots(figsize=(11.5, 4.8), dpi=150)
+            x_pos = np.arange(len(grp_freq))
+            balken_farben = [
+                "#d62728" if f > muf_vergleich_mhz else "#1f4e78"
+                for f in grp_freq["freq_mhz"]
+            ]
+
+            ax_mv.bar(x_pos, grp_freq["freq_mhz"], color=balken_farben, width=0.55, alpha=0.88, zorder=2)
+            ax_mv.axhline(
+                muf_vergleich_mhz, color="#0f766e", linestyle="--", linewidth=2.0,
+                label=f"Referenz MUF(3000): {muf_vergleich_mhz:.1f} MHz", zorder=3
+            )
+            ax_mv.axhline(
+                wspr_p90_mhz, color="#d97706", linestyle=":", linewidth=1.5,
+                label=f"WSPR 90-%-Frequenz: {wspr_p90_mhz:.1f} MHz", zorder=3
+            )
+
+            for idx_b, row_b in grp_freq.iterrows():
+                ax_mv.text(
+                    idx_b, row_b["freq_mhz"] + 0.6,
+                    f"{row_b['freq_mhz']:.1f} MHz\n(n={int(row_b['spots'])})",
+                    ha="center", va="bottom", fontsize=7.8, fontweight="bold", color="#222222"
+                )
+
+            band_tick_labels = [
+                band_namen_wspr.get(int(b_code), f"{f_val:.1f}")
+                for b_code, f_val in zip(grp_freq["band"], grp_freq["freq_mhz"])
+            ]
+            y_top_mv = max(float(grp_freq["freq_mhz"].max()), muf_vergleich_mhz) + 6.0
+            ax_mv.set_ylim(0, y_top_mv)
+            ax_mv.set_xticks(x_pos)
+            ax_mv.set_xticklabels(band_tick_labels, fontsize=9, fontweight="bold")
+            ax_mv.set_ylabel("Frequenz [MHz]", fontsize=10)
+            ax_mv.set_xlabel("Aktive WSPR-Bänder (Senden aus DL)", fontsize=10)
+            ax_mv.set_title(
+                f"MUF(3000) ({muf_vergleich_mhz:.1f} MHz) vs. aktiv genutzte WSPR-Frequenzen (Max: {wspr_max_mhz:.1f} MHz)",
+                fontsize=12, fontweight="bold", pad=12, color="#1f4e78"
+            )
+            ax_mv.grid(axis="y", linestyle="--", alpha=0.35, zorder=1)
+            ax_mv.spines["top"].set_visible(False)
+            ax_mv.spines["right"].set_visible(False)
+            ax_mv.legend(loc="upper left", fontsize=8.5, framealpha=0.92)
+
+            fig_mv.text(
+                0.01, 0.01,
+                "Quellen: Ionosonden-MUF(3000) (KC2G / Mitteleuropa) & WSPR Live (db1.wspr.live) | Rot = über MUF, Blau = unter/an MUF",
+                fontsize=7.8, color="#555555"
+            )
+            plt.tight_layout(rect=[0, 0.03, 1, 1])
+            plt.savefig("muf_vs_wspr.png")
+            plt.close(fig_mv)
+
+            muf_vs_wspr_html = (
+                '<div id="muf-vs-wspr" class="card">'
+                '<div class="card-head"><h2>Gegenüberstellung: MUF(3000) vs. nutzbare Frequenz (WSPR)</h2><a href="#top">&uarr; Nach oben</a></div>'
+                '<div style="display:flex;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.8rem;">'
+                f'<div style="flex:1 1 200px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
+                f'<strong>Ionosonden-MUF(3000):</strong> {muf_vergleich_mhz:.1f} MHz</div>'
+                f'<div style="flex:1 1 200px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
+                f'<strong>Max. WSPR-Frequenz:</strong> {wspr_max_mhz:.1f} MHz</div>'
+                f'<div style="flex:1 1 200px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
+                f'<strong>WSPR 90-%-Frequenz:</strong> {wspr_p90_mhz:.1f} MHz</div>'
+                f'<div style="flex:1 1 280px;background:{abgleich_bg};color:{abgleich_fg};padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
+                f'<strong>Abgleich:</strong> {abgleich_bewertung}</div>'
+                '</div>'
+                '<img src="muf_vs_wspr.png" alt="Gegenüberstellung MUF(3000) und genutzter WSPR-Frequenzen">'
+                '</div>'
+            )
+            print(f"MUF-vs.-WSPR-Vergleich erstellt (MUF: {muf_vergleich_mhz:.1f} MHz, WSPR-Max: {wspr_max_mhz:.1f} MHz).")
+except Exception as e:
+    print("Hinweis MUF vs. WSPR:", e)
+
 # 4. INDEX.HTML GENERIEREN
 jetzt_de = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M Uhr (%Z)")
 
@@ -2420,6 +2556,7 @@ html_teile = [
     '<nav class="toc-bar"><strong>Schnellwahl:</strong>',
     '<a href="#baender">Bandprognose</a>',
     '<a href="#europa-sonden">Ionosonden &amp; MUFD-Karte</a>',
+    '<a href="#muf-vs-wspr">MUF vs. WSPR</a>',
     '<a href="#skip-rechner">Tote Zone / Sprung</a>',
     '<a href="#wspr-radar">WSPR-Rad (DL)</a>',
     '<a href="#wspr-karte">WSPR-Karte (DL)</a>',
@@ -2442,6 +2579,7 @@ html_teile = [
     wspr_karte_html,
     topband_160m_html,
     sporadic_e_html,
+    muf_vs_wspr_html,
     '<div id="f107-30d" class="card"><div class="card-head"><h2>1. Solar Flux Index F10.7 – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="sfu_30tage.png" alt="Solar Flux F10.7 der letzten 30 Tage"></div>',
     '<div id="weltraum-30d" class="card"><div class="card-head"><h2>2. Sonnenfleckenzahl (SN) &amp; Ap-Index – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="weltraumwetter_30tage.png" alt="Sonnenfleckenzahl und Geomagnetischer Ap-Index der letzten 30 Tage"></div>',
     '<div id="kp-30d" class="card"><div class="card-head"><h2>3. Planetarer Kp-Index (3-Stunden-Intervalle, 30 Tage)</h2><a href="#top">&uarr; Nach oben</a></div><img src="kp_index_30tage.png" alt="Planetarer Kp-Index der letzten 30 Tage"></div>',
