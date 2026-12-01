@@ -2862,8 +2862,8 @@ try:
               AND tx_lat BETWEEN 47.2 AND 55.1
               AND tx_lon BETWEEN 5.8 AND 15.1
               AND tx_freq > 0
-            ORDER BY time ASC
-            LIMIT 25000
+            ORDER BY time DESC
+            LIMIT 50000
             FORMAT JSONEachRow
             """
             wspr_f_url = f"https://db1.wspr.live/?query={quote(sql_wspr_f_24h.strip())}"
@@ -2899,6 +2899,8 @@ try:
             (df_wspr_f_24h["t_freq"] <= t_ende_f + pd.Timedelta(minutes=30))
         ].copy()
 
+        print(f"WSPR-Freq 24h Rohzeilen: {len(df_wspr_f_24h)} | Im MUF-Fenster: {len(df_f_win)}")
+
         if not df_f_win.empty:
             df_f_win["hour_bin"] = df_f_win["t_freq"].dt.floor("1h")
             df_f_hourly = (
@@ -2912,27 +2914,28 @@ try:
             )
             df_f_hourly["time_bin_mid"] = df_f_hourly["hour_bin"] + pd.Timedelta(minutes=30)
 
+            # Für eine durchgehende rote Linie über vorhandene Stundenpunkte sortiert plotten
+            df_f_line = df_f_hourly.dropna(subset=["time_bin_mid", "max_freq_mhz"]).sort_values("time_bin_mid").copy()
+            print(f"WSPR-Freq 1h-Bins vorhanden: {len(df_f_line)}")
+
             akt_muf_f = float(df_muf_f_24h["muf"].tail(1).mean())
             max_muf_f_24h = float(df_muf_f_24h["muf"].max())
-            max_wspr_mhz_24h = float(df_f_hourly["max_freq_mhz"].max())
-            akt_wspr_mhz_1h = float(df_f_hourly["max_freq_mhz"].tail(1).mean())
+            max_wspr_mhz_24h = float(df_f_line["max_freq_mhz"].max())
+            akt_wspr_mhz_1h = float(df_f_line["max_freq_mhz"].tail(1).mean())
 
             fig_mf, ax_mf = plt.subplots(figsize=(12, 5.3), dpi=150)
 
             ax_mf.bar(
-                df_f_hourly["time_bin_mid"], df_f_hourly["max_freq_mhz"],
-                width=0.034, color="#d97706", alpha=0.22,
-                edgecolor="#b45309", linewidth=0.8,
-                label="Höchste WSPR-Frequenz (1h-Max, Senden aus DL) [MHz]", zorder=1
+                df_f_line["time_bin_mid"], df_f_line["max_freq_mhz"],
+                width=0.034, color="#fca5a5", alpha=0.22,
+                edgecolor="#dc2626", linewidth=0.7,
+                label="1h-Max WSPR-Frequenz (Säulen) [MHz]", zorder=1
             )
-            ax_mf.step(
-                df_f_hourly["time_bin_mid"], df_f_hourly["max_freq_mhz"],
-                where="mid", color="#b45309", linewidth=1.8, alpha=0.9,
-                label="Stufenverlauf höchste aktive WSPR-Frequenz [MHz]", zorder=3
-            )
-            ax_mf.scatter(
-                df_f_hourly["time_bin_mid"], df_f_hourly["max_freq_mhz"],
-                color="#b45309", s=26, zorder=4
+            ax_mf.plot(
+                df_f_line["time_bin_mid"], df_f_line["max_freq_mhz"],
+                color="#dc2626", linewidth=2.3, linestyle="-",
+                marker="o", markersize=5.2, markerfacecolor="#dc2626", markeredgecolor="#ffffff", markeredgewidth=0.7,
+                label="Höchste WSPR-Frequenz (1h-Max, Senden aus DL) [MHz]", zorder=6
             )
             ax_mf.plot(
                 df_muf_f_24h["time_dt"], df_muf_f_24h["muf"],
@@ -2983,7 +2986,7 @@ try:
                 f'<div style="flex:1 1 200px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
                 f'<strong>Letzte Stunde Max-Frequenz:</strong> {akt_wspr_mhz_1h:.2f} MHz</div>'
                 f'<div style="flex:1 1 240px;background:#e8f1fb;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
-                f'<strong>Ausgewertete 1h-Fenster:</strong> {len(df_f_hourly)}h</div>'
+                f'<strong>Ausgewertete 1h-Fenster:</strong> {len(df_f_line)}h</div>'
                 '</div>'
                 '<img src="muf_vs_wspr_frequenz.png" alt="Tagesverlauf MUF(3000) und höchste WSPR-Frequenzen">'
                 '</div>'
