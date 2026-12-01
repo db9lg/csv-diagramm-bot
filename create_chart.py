@@ -2387,7 +2387,7 @@ for band_name, (st_tag, bg_tag, txt_tag), (st_nacht, bg_nacht, txt_nacht) in bae
         f'</div></div>'
     )
 
-# 3g. GEGENÜBERSTELLUNG: MUF(3000) VS. NUTZBARE FREQUENZ AUS WSPR-DATEN
+# 3g. TAGESVERLAUF (24H): MUF(3000) VS. HÖCHSTE FREQUENZEN IN DEN WSPR-DATEN
 muf_vs_wspr_html = ""
 try:
     wspr_band_freq_mhz = {
@@ -2406,122 +2406,193 @@ try:
         50: 50.293,
     }
 
-    # Verfügbare WSPR-Spots aus 1h (bevorzugt) oder 24h (160m) zusammenführen
-    df_wspr_vergleich = pd.DataFrame()
-    if "df_wspr" in globals() and isinstance(df_wspr, pd.DataFrame) and not df_wspr.empty:
-        df_wspr_vergleich = df_wspr.copy()
-    elif "df_160" in globals() and isinstance(df_160, pd.DataFrame) and not df_160.empty:
-        df_wspr_vergleich = df_160.copy()
+    df_wspr_24h = pd.DataFrame()
+    if os.path.exists("wspr_dl_24h.json") and os.path.getsize("wspr_dl_24h.json") > 10:
+        df_wspr_24h = pd.read_json("wspr_dl_24h.json", lines=True)
+    else:
+        try:
+            sql_wspr_24h = """
+            SELECT
+                time,
+                band,
+                tx_sign,
+                rx_sign,
+                distance,
+                azimuth,
+                snr
+            FROM wspr.rx
+            WHERE time >= now() - INTERVAL 24 HOUR
+              AND (
+                  tx_sign LIKE 'DA%' OR tx_sign LIKE 'DB%' OR tx_sign LIKE 'DC%' OR
+                  tx_sign LIKE 'DD%' OR tx_sign LIKE 'DE%' OR tx_sign LIKE 'DF%' OR
+                  tx_sign LIKE 'DG%' OR tx_sign LIKE 'DH%' OR tx_sign LIKE 'DJ%' OR
+                  tx_sign LIKE 'DK%' OR tx_sign LIKE 'DL%' OR tx_sign LIKE 'DM%' OR
+                  tx_sign LIKE 'DN%' OR tx_sign LIKE 'DO%' OR tx_sign LIKE 'DP%' OR
+                  tx_sign LIKE 'DQ%' OR tx_sign LIKE 'DR%'
+              )
+              AND tx_lat BETWEEN 47.2 AND 55.1
+              AND tx_lon BETWEEN 5.8 AND 15.1
+              AND distance BETWEEN 50 AND 20000
+            ORDER BY time ASC
+            LIMIT 15000
+            FORMAT JSONEachRow
+            """
+            wspr_24h_url = f"https://db1.wspr.live/?query={quote(sql_wspr_24h.strip())}"
+            df_wspr_24h = pd.read_json(wspr_24h_url, lines=True)
+        except Exception as e_wspr24:
+            print("Hinweis WSPR 24h Abfrage:", e_wspr24)
 
-    muf_vergleich_mhz = float(globals().get("muf_ref", np.nan))
-    if not np.isfinite(muf_vergleich_mhz) and "df_jr" in globals() and not df_jr.empty:
-        muf_vergleich_mhz = float(df_jr["muf"].tail(1).mean())
+    if df_wspr_24h.empty:
+        kandidaten_df = []
+        for name_df in ("df_wspr", "df_160", "df_es_wspr"):
+            if name_df in globals() and isinstance(globals()[name_df], pd.DataFrame) and not globals()[name_df].empty:
+                kandidaten_df.append(globals()[name_df])
+        if kandidaten_df:
+            df_wspr_24h = pd.concat(kandidaten_df, ignore_index=True)
 
-    if not df_wspr_vergleich.empty and np.isfinite(muf_vergleich_mhz):
-        df_wspr_vergleich["band"] = pd.to_numeric(df_wspr_vergleich["band"], errors="coerce")
-        df_wspr_vergleich["freq_mhz"] = df_wspr_vergleich["band"].map(wspr_band_freq_mhz)
-        df_wspr_vergleich = df_wspr_vergleich.dropna(subset=["freq_mhz", "band"]).copy()
+    df_muf_24h = pd.DataFrame()
+    if "df_jr" in globals() and isinstance(globals()["df_jr"], pd.DataFrame) and not globals()["df_jr"].empty:
+        df_muf_24h = globals()["df_jr"][["time_dt", "muf"]].dropna().sort_values("time_dt").copy()
 
-        if not df_wspr_vergleich.empty:
-            grp_freq = (
-                df_wspr_vergleich.groupby(["band", "freq_mhz"], as_index=False)
+    if not df_wspr_24h.empty and not df_muf_24h.empty:
+        if "time_de" in df_wspr_24h.columns:
+            df_wspr_24h["time_plot"] = pd.to_datetime(df_wspr_24h["time_de"], errors="coerce")
+        else:
+            df_wspr_24h["time_plot"] = (
+                pd.to_datetime(df_wspr_24h["time"], utc=True, errors="coerce")
+                .dt.tz_convert("Europe/Berlin")
+                .dt.tz_localize(None)
+            )
+        df_wspr_24h["band"] = pd.to_numeric(df_wspr_24h["band"], errors="coerce")
+        df_wspr_24h["freq_mhz"] = df_wspr_24h["band"].map(wspr_band_freq_mhz)
+        df_wspr_24h = df_wspr_24h.dropna(subset=["time_plot", "freq_mhz"]).sort_values("time_plot").reset_index(drop=True)
+
+        t_start_24h = df_muf_24h["time_dt"].min()
+        t_ende_24h = df_muf_24h["time_dt"].max()
+        df_w_win = df_wspr_24h[
+            (df_wspr_24h["time_plot"] >= t_start_24h - pd.Timedelta(hours=1)) &
+            (df_wspr_24h["time_plot"] <= t_ende_24h + pd.Timedelta(minutes=30))
+        ].copy()
+
+        if not df_w_win.empty:
+            df_w_win["hour_bin"] = df_w_win["time_plot"].dt.floor("1h")
+            df_w_hourly = (
+                df_w_win.groupby("hour_bin", as_index=False)
                 .agg(
+                    wspr_max_mhz=("freq_mhz", "max"),
+                    wspr_p90_mhz=("freq_mhz", lambda s: float(np.percentile(s, 90))),
                     spots=("freq_mhz", "count"),
-                    max_km=("distance", "max") if "distance" in df_wspr_vergleich.columns else ("freq_mhz", "count"),
-                    med_snr=("snr", "median") if "snr" in df_wspr_vergleich.columns else ("freq_mhz", "count"),
                 )
-                .sort_values("freq_mhz")
+                .sort_values("hour_bin")
                 .reset_index(drop=True)
             )
+            df_w_hourly["time_bin_mid"] = df_w_hourly["hour_bin"] + pd.Timedelta(minutes=30)
 
-            wspr_max_mhz = float(grp_freq["freq_mhz"].max())
-            wspr_p90_mhz = float(np.percentile(df_wspr_vergleich["freq_mhz"], 90))
-            diff_mhz = wspr_max_mhz - muf_vergleich_mhz
+            # MUF(3000) auf die WSPR-Zeitpunkte interpolieren für saubere Schattierung
+            muf_num_t = mdates.date2num(df_muf_24h["time_dt"])
+            wspr_num_t = mdates.date2num(df_w_hourly["time_bin_mid"])
+            muf_interp = np.interp(wspr_num_t, muf_num_t, df_muf_24h["muf"].to_numpy(dtype=float))
+            wspr_vals = df_w_hourly["wspr_max_mhz"].to_numpy(dtype=float)
 
-            if diff_mhz > 1.5:
-                abgleich_bewertung = f"WSPR über MUF (+{diff_mhz:.1f} MHz – Sporadic-E / DX-Spitze)"
-                abgleich_bg = "#fff3cd"
-                abgleich_fg = "#664d03"
-            elif diff_mhz >= -2.0:
-                abgleich_bewertung = f"Nahe MUF ({diff_mhz:+.1f} MHz – oberes Bandfenster aktiv)"
-                abgleich_bg = "#d1e7dd"
-                abgleich_fg = "#0f5132"
-            else:
-                abgleich_bewertung = f"Unterhalb MUF ({diff_mhz:+.1f} MHz – reguläre F2-Nutzung)"
-                abgleich_bg = "#eef4fa"
-                abgleich_fg = "#1f4e78"
+            stufen_ueber_muf = int(np.sum(wspr_vals > muf_interp))
+            akt_muf_val = float(df_muf_24h["muf"].tail(1).mean())
+            max_wspr_24h = float(df_w_hourly["wspr_max_mhz"].max())
+            akt_wspr_max = float(df_w_hourly["wspr_max_mhz"].tail(1).mean())
 
-            fig_mv, ax_mv = plt.subplots(figsize=(11.5, 4.8), dpi=150)
-            x_pos = np.arange(len(grp_freq))
-            balken_farben = [
-                "#d62728" if f > muf_vergleich_mhz else "#1f4e78"
-                for f in grp_freq["freq_mhz"]
-            ]
+            fig_mv, ax_mv = plt.subplots(figsize=(12, 5.3), dpi=150)
 
-            ax_mv.bar(x_pos, grp_freq["freq_mhz"], color=balken_farben, width=0.55, alpha=0.88, zorder=2)
-            ax_mv.axhline(
-                muf_vergleich_mhz, color="#0f766e", linestyle="--", linewidth=2.0,
-                label=f"Referenz MUF(3000): {muf_vergleich_mhz:.1f} MHz", zorder=3
+            y_max_mv = max(32.0, float(df_muf_24h["muf"].max()), max_wspr_24h) + 3.0
+            for freq_b, lbl_b, col_b in [
+                (28.0, "10m (28 MHz)", "#d62728"),
+                (21.0, "15m (21 MHz)", "#ff7f0e"),
+                (14.0, "20m (14 MHz)", "#2ca02c"),
+                (7.0,  "40m (7 MHz)", "#7f7f7f"),
+            ]:
+                if freq_b <= y_max_mv:
+                    ax_mv.axhline(freq_b, color=col_b, linestyle=":", linewidth=0.95, alpha=0.65, zorder=1)
+                    ax_mv.text(t_start_24h, freq_b + 0.3, f" {lbl_b}", color=col_b, fontsize=7.8, fontweight="bold")
+
+            # Schattierung: WSPR > MUF (rot/orange) und MUF > WSPR (blau/grau)
+            ax_mv.fill_between(
+                df_w_hourly["time_bin_mid"], muf_interp, wspr_vals,
+                where=(wspr_vals > muf_interp),
+                interpolate=True, color="#ef4444", alpha=0.22,
+                label="WSPR über MUF (Es / Multi-Hop / Spitze)", zorder=2
             )
-            ax_mv.axhline(
-                wspr_p90_mhz, color="#d97706", linestyle=":", linewidth=1.5,
-                label=f"WSPR 90-%-Frequenz: {wspr_p90_mhz:.1f} MHz", zorder=3
+            ax_mv.fill_between(
+                df_w_hourly["time_bin_mid"], muf_interp, wspr_vals,
+                where=(wspr_vals <= muf_interp),
+                interpolate=True, color="#93c5fd", alpha=0.20,
+                label="Reserve unterhalb MUF(3000)", zorder=2
             )
 
-            for idx_b, row_b in grp_freq.iterrows():
-                ax_mv.text(
-                    idx_b, row_b["freq_mhz"] + 0.6,
-                    f"{row_b['freq_mhz']:.1f} MHz\n(n={int(row_b['spots'])})",
-                    ha="center", va="bottom", fontsize=7.8, fontweight="bold", color="#222222"
-                )
+            ax_mv.plot(
+                df_muf_24h["time_dt"], df_muf_24h["muf"],
+                color="#1f4e78", linewidth=2.3, marker="o", markersize=3.5,
+                label="MUF(3000)F₂ Juliusruh [MHz]", zorder=4
+            )
 
-            band_tick_labels = [
-                band_namen_wspr.get(int(b_code), f"{f_val:.1f}")
-                for b_code, f_val in zip(grp_freq["band"], grp_freq["freq_mhz"])
-            ]
-            y_top_mv = max(float(grp_freq["freq_mhz"].max()), muf_vergleich_mhz) + 6.0
-            ax_mv.set_ylim(0, y_top_mv)
-            ax_mv.set_xticks(x_pos)
-            ax_mv.set_xticklabels(band_tick_labels, fontsize=9, fontweight="bold")
-            ax_mv.set_ylabel("Frequenz [MHz]", fontsize=10)
-            ax_mv.set_xlabel("Aktive WSPR-Bänder (Senden aus DL)", fontsize=10)
+            ax_mv.step(
+                df_w_hourly["time_bin_mid"], df_w_hourly["wspr_max_mhz"],
+                where="mid", color="#d62728", linewidth=2.1,
+                label="Höchste WSPR-Frequenz (1h-Max, Senden aus DL) [MHz]", zorder=3
+            )
+            ax_mv.scatter(
+                df_w_hourly["time_bin_mid"], df_w_hourly["wspr_max_mhz"],
+                color="#d62728", s=28 + np.clip(df_w_hourly["spots"], 1, 200) * 0.15,
+                alpha=0.88, edgecolors="#ffffff", linewidths=0.6, zorder=5
+            )
+
+            ax_mv.plot(
+                df_w_hourly["time_bin_mid"], df_w_hourly["wspr_p90_mhz"],
+                color="#f59e0b", linewidth=1.4, linestyle="--",
+                label="WSPR 90-%-Frequenz (1h-Fenster) [MHz]", zorder=3
+            )
+
+            ax_mv.set_ylim(1.0, y_max_mv)
             ax_mv.set_title(
-                f"MUF(3000) ({muf_vergleich_mhz:.1f} MHz) vs. aktiv genutzte WSPR-Frequenzen (Max: {wspr_max_mhz:.1f} MHz)",
+                f"Tagesverlauf (24h): MUF(3000) vs. höchste WSPR-Frequenzen (Stand: {t_ende_24h.strftime('%d.%m.%Y %H:%M')} Uhr)",
                 fontsize=12, fontweight="bold", pad=12, color="#1f4e78"
             )
-            ax_mv.grid(axis="y", linestyle="--", alpha=0.35, zorder=1)
+            ax_mv.set_ylabel("Frequenz [MHz]", fontsize=10)
+            ax_mv.set_xlabel("Ortszeit (MEZ / MESZ)", fontsize=10)
+            ax_mv.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
+            ax_mv.xaxis.set_major_locator(mdates.HourLocator(interval=2))
+            ax_mv.tick_params(axis="x", rotation=30, labelsize=8.5)
+            ax_mv.grid(True, linestyle="--", alpha=0.35, zorder=0)
             ax_mv.spines["top"].set_visible(False)
             ax_mv.spines["right"].set_visible(False)
-            ax_mv.legend(loc="upper left", fontsize=8.5, framealpha=0.92)
+            ax_mv.legend(loc="upper left", fontsize=8.0, framealpha=0.92)
 
             fig_mv.text(
                 0.01, 0.01,
-                "Quellen: Ionosonden-MUF(3000) (KC2G / Mitteleuropa) & WSPR Live (db1.wspr.live) | Rot = über MUF, Blau = unter/an MUF",
+                "Quellen: Ionosonde Juliusruh (JR055) via KC2G & WSPR Live (db1.wspr.live, Senden aus DL, 1h-Maxima)",
                 fontsize=7.8, color="#555555"
             )
             plt.tight_layout(rect=[0, 0.03, 1, 1])
             plt.savefig("muf_vs_wspr.png")
             plt.close(fig_mv)
 
+            diff_24h = max_wspr_24h - float(df_muf_24h["muf"].max())
             muf_vs_wspr_html = (
                 '<div id="muf-vs-wspr" class="card">'
-                '<div class="card-head"><h2>Gegenüberstellung: MUF(3000) vs. nutzbare Frequenz (WSPR)</h2><a href="#top">&uarr; Nach oben</a></div>'
+                '<div class="card-head"><h2>Tagesverlauf (24h): MUF(3000) vs. höchste WSPR-Frequenzen</h2><a href="#top">&uarr; Nach oben</a></div>'
                 '<div style="display:flex;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.8rem;">'
                 f'<div style="flex:1 1 200px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
-                f'<strong>Ionosonden-MUF(3000):</strong> {muf_vergleich_mhz:.1f} MHz</div>'
+                f'<strong>Aktuelle MUF(3000):</strong> {akt_muf_val:.1f} MHz</div>'
                 f'<div style="flex:1 1 200px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
-                f'<strong>Max. WSPR-Frequenz:</strong> {wspr_max_mhz:.1f} MHz</div>'
+                f'<strong>24h-Max WSPR-Frequenz:</strong> {max_wspr_24h:.1f} MHz</div>'
                 f'<div style="flex:1 1 200px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
-                f'<strong>WSPR 90-%-Frequenz:</strong> {wspr_p90_mhz:.1f} MHz</div>'
-                f'<div style="flex:1 1 280px;background:{abgleich_bg};color:{abgleich_fg};padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
-                f'<strong>Abgleich:</strong> {abgleich_bewertung}</div>'
+                f'<strong>Letzte Stunde WSPR-Max:</strong> {akt_wspr_max:.1f} MHz</div>'
+                f'<div style="flex:1 1 250px;background:#e8f1fb;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
+                f'<strong>24h-Spitzen-Abstand:</strong> {diff_24h:+.1f} MHz | <strong>WSPR &gt; MUF:</strong> {stufen_ueber_muf}h</div>'
                 '</div>'
-                '<img src="muf_vs_wspr.png" alt="Gegenüberstellung MUF(3000) und genutzter WSPR-Frequenzen">'
+                '<img src="muf_vs_wspr.png" alt="Tagesverlauf MUF(3000) und höchste WSPR-Frequenzen">'
                 '</div>'
             )
-            print(f"MUF-vs.-WSPR-Vergleich erstellt (MUF: {muf_vergleich_mhz:.1f} MHz, WSPR-Max: {wspr_max_mhz:.1f} MHz).")
+            print(f"24h-Diagramm MUF vs. WSPR (mit Schattierung) erstellt (WSPR > MUF: {stufen_ueber_muf}h).")
 except Exception as e:
-    print("Hinweis MUF vs. WSPR:", e)
+    print("Hinweis MUF vs. WSPR (24h):", e)
 
 # 4. INDEX.HTML GENERIEREN
 jetzt_de = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M Uhr (%Z)")
