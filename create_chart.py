@@ -2623,33 +2623,34 @@ try:
         df_wspr_f_24h = pd.read_json("wspr_dl_24h.json", lines=True)
     else:
         try:
+            import io
+            import urllib.request
+
             sql_wspr_f_24h = """
-            SELECT
-                time,
-                band,
-                tx_sign,
-                rx_sign,
-                tx_freq,
-                snr
+            SELECT time, band, tx_sign, rx_sign, tx_freq, snr
             FROM wspr.rx
             WHERE time >= now() - INTERVAL 24 HOUR
-              AND (
-                  tx_sign LIKE 'DA%' OR tx_sign LIKE 'DB%' OR tx_sign LIKE 'DC%' OR
-                  tx_sign LIKE 'DD%' OR tx_sign LIKE 'DE%' OR tx_sign LIKE 'DF%' OR
-                  tx_sign LIKE 'DG%' OR tx_sign LIKE 'DH%' OR tx_sign LIKE 'DJ%' OR
-                  tx_sign LIKE 'DK%' OR tx_sign LIKE 'DL%' OR tx_sign LIKE 'DM%' OR
-                  tx_sign LIKE 'DN%' OR tx_sign LIKE 'DO%' OR tx_sign LIKE 'DP%' OR
-                  tx_sign LIKE 'DQ%' OR tx_sign LIKE 'DR%'
+              AND substring(tx_sign, 1, 2) IN (
+                  'DA','DB','DC','DD','DE','DF','DG','DH','DJ',
+                  'DK','DL','DM','DN','DO','DP','DQ','DR'
               )
               AND tx_lat BETWEEN 47.2 AND 55.1
               AND tx_lon BETWEEN 5.8 AND 15.1
               AND tx_freq > 0
             ORDER BY time DESC
-            LIMIT 50000
+            LIMIT 20000
             FORMAT JSONEachRow
-            """
-            wspr_f_url = f"https://db1.wspr.live/?query={quote(sql_wspr_f_24h.strip())}"
-            df_wspr_f_24h = pd.read_json(wspr_f_url, lines=True)
+            """.strip()
+
+            req = urllib.request.Request(
+                "https://db1.wspr.live/",
+                data=sql_wspr_f_24h.encode("utf-8"),
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                raw_lines = resp.read().decode("utf-8")
+
+            df_wspr_f_24h = pd.read_json(io.StringIO(raw_lines), lines=True)
         except Exception as e_wfreq:
             print("Hinweis WSPR-Frequenz 24h Abfrage:", e_wfreq)
 
