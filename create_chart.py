@@ -2674,9 +2674,7 @@ except Exception as e:
 muf_vs_wspr_dist_html = ""
 try:
     df_wspr_dist_24h = pd.DataFrame()
-    if "df_wspr_24h" in globals() and isinstance(globals()["df_wspr_24h"], pd.DataFrame) and not globals()["df_wspr_24h"].empty:
-        df_wspr_dist_24h = globals()["df_wspr_24h"].copy()
-    elif os.path.exists("wspr_dl_24h.json") and os.path.getsize("wspr_dl_24h.json") > 10:
+    if os.path.exists("wspr_dl_24h.json") and os.path.getsize("wspr_dl_24h.json") > 10:
         df_wspr_dist_24h = pd.read_json("wspr_dl_24h.json", lines=True)
     else:
         try:
@@ -2702,8 +2700,8 @@ try:
               AND tx_lat BETWEEN 47.2 AND 55.1
               AND tx_lon BETWEEN 5.8 AND 15.1
               AND distance BETWEEN 50 AND 20000
-            ORDER BY time ASC
-            LIMIT 15000
+            ORDER BY distance DESC
+            LIMIT 10000
             FORMAT JSONEachRow
             """
             wspr_dist_url = f"https://db1.wspr.live/?query={quote(sql_wspr_dist_24h.strip())}"
@@ -2711,44 +2709,22 @@ try:
         except Exception as e_wdist:
             print("Hinweis WSPR-Distanz 24h Abfrage:", e_wdist)
 
-    if df_wspr_dist_24h.empty:
-        kandidaten_dist = []
-        for name_df in ("df_wspr", "df_160", "df_es_wspr"):
-            if name_df in globals() and isinstance(globals()[name_df], pd.DataFrame) and not globals()[name_df].empty:
-                kandidaten_dist.append(globals()[name_df])
-        if kandidaten_dist:
-            df_wspr_dist_24h = pd.concat(kandidaten_dist, ignore_index=True)
-
     df_muf_dist_24h = pd.DataFrame()
     if "df_jr" in globals() and isinstance(globals()["df_jr"], pd.DataFrame) and not globals()["df_jr"].empty:
         df_muf_dist_24h = globals()["df_jr"][["time_dt", "muf"]].dropna().sort_values("time_dt").copy()
 
     if not df_wspr_dist_24h.empty and "distance" in df_wspr_dist_24h.columns and not df_muf_dist_24h.empty:
-        if "time_plot" in df_wspr_dist_24h.columns:
-            t_raw_d = pd.to_datetime(df_wspr_dist_24h["time_plot"], errors="coerce")
-            if getattr(t_raw_d.dt, "tz", None) is not None:
-                t_raw_d = t_raw_d.dt.tz_convert("Europe/Berlin").dt.tz_localize(None)
-            df_wspr_dist_24h["t_dist"] = t_raw_d
-        elif "time_de" in df_wspr_dist_24h.columns:
-            t_raw_d = pd.to_datetime(df_wspr_dist_24h["time_de"], errors="coerce")
-            if getattr(t_raw_d.dt, "tz", None) is not None:
-                t_raw_d = t_raw_d.dt.tz_convert("Europe/Berlin").dt.tz_localize(None)
-            df_wspr_dist_24h["t_dist"] = t_raw_d
-        else:
-            df_wspr_dist_24h["t_dist"] = (
-                pd.to_datetime(df_wspr_dist_24h["time"], utc=True, errors="coerce")
-                .dt.tz_convert("Europe/Berlin")
-                .dt.tz_localize(None)
-            )
-
+        t_raw_d = pd.to_datetime(df_wspr_dist_24h["time"], utc=True, errors="coerce")
+        df_wspr_dist_24h["t_dist"] = t_raw_d.dt.tz_convert("Europe/Berlin").dt.tz_localize(None)
         df_wspr_dist_24h["distance"] = pd.to_numeric(df_wspr_dist_24h["distance"], errors="coerce")
         df_wspr_dist_24h = df_wspr_dist_24h.dropna(subset=["t_dist", "distance"]).copy()
-        df_wspr_dist_24h = df_wspr_dist_24h[df_wspr_dist_24h["distance"].between(50, 25000)].sort_values("t_dist")
+        df_wspr_dist_24h = df_wspr_dist_24h[df_wspr_dist_24h["distance"].between(50, 20000)].sort_values("t_dist")
 
         t_start_d = df_muf_dist_24h["time_dt"].min()
         t_ende_d = df_muf_dist_24h["time_dt"].max()
+
         df_d_win = df_wspr_dist_24h[
-            (df_wspr_dist_24h["t_dist"] >= t_start_d - pd.Timedelta(hours=1)) &
+            (df_wspr_dist_24h["t_dist"] >= t_start_d - pd.Timedelta(minutes=30)) &
             (df_wspr_dist_24h["t_dist"] <= t_ende_d + pd.Timedelta(minutes=30))
         ].copy()
 
@@ -2758,6 +2734,7 @@ try:
                 df_d_win.groupby("hour_bin", as_index=False)
                 .agg(
                     max_km=("distance", "max"),
+                    p90_km=("distance", lambda s: float(np.percentile(s, 90))),
                     spots=("distance", "count"),
                 )
                 .sort_values("hour_bin")
@@ -2766,6 +2743,7 @@ try:
             df_d_hourly["time_bin_mid"] = df_d_hourly["hour_bin"] + pd.Timedelta(minutes=30)
 
             akt_muf_d = float(df_muf_dist_24h["muf"].tail(1).mean())
+            max_muf_24h = float(df_muf_dist_24h["muf"].max())
             max_km_24h = int(df_d_hourly["max_km"].max())
             akt_km_1h = int(df_d_hourly["max_km"].tail(1).mean())
 
@@ -2774,30 +2752,31 @@ try:
 
             ax_km_d.bar(
                 df_d_hourly["time_bin_mid"], df_d_hourly["max_km"],
-                width=0.032, color="#0d9488", alpha=0.28,
+                width=0.034, color="#0d9488", alpha=0.25,
                 edgecolor="#0f766e", linewidth=0.8,
                 label="Größte WSPR-Distanz (1h-Max, Senden aus DL) [km]", zorder=1
             )
             ax_km_d.plot(
                 df_d_hourly["time_bin_mid"], df_d_hourly["max_km"],
-                color="#0f766e", linewidth=1.6, marker="^", markersize=4.5,
-                alpha=0.9, zorder=3
+                color="#0f766e", linewidth=1.8, marker="^", markersize=5.0,
+                alpha=0.95, label="Verlauf 1h-Max-Distanz [km]", zorder=3
             )
 
             ax_muf_d.plot(
                 df_muf_dist_24h["time_dt"], df_muf_dist_24h["muf"],
-                color="#1f4e78", linewidth=2.3, marker="o", markersize=3.5,
+                color="#1f4e78", linewidth=2.4, marker="o", markersize=3.8,
                 label="MUF(3000)F₂ Juliusruh [MHz]", zorder=4
             )
 
-            y_top_muf_d = max(32.0, float(df_muf_dist_24h["muf"].max()) + 3.0)
-            y_top_km_d = max(5000.0, float(df_d_hourly["max_km"].max()) * 1.15)
+            y_top_muf_d = max(32.0, max_muf_24h + 3.0)
+            y_top_km_d = max(5000.0, float(df_d_hourly["max_km"].max()) * 1.18)
 
             ax_muf_d.set_ylim(1.0, y_top_muf_d)
             ax_km_d.set_ylim(0, y_top_km_d)
+            ax_muf_d.set_xlim(t_start_d, t_ende_d)
 
-            ax_muf_d.set_ylabel("MUF(3000)F₂ [MHz]", color="#1f4e78", fontsize=10, fontweight="bold")
-            ax_km_d.set_ylabel("Größte WSPR-Distanz [km]", color="#0f766e", fontsize=10, fontweight="bold")
+            ax_muf_d.set_ylabel("MUF(3000)F₂ Juliusruh [MHz]", color="#1f4e78", fontsize=10, fontweight="bold")
+            ax_km_d.set_ylabel("Größte WSPR-Distanz ab DL [km]", color="#0f766e", fontsize=10, fontweight="bold")
             ax_muf_d.tick_params(axis="y", labelcolor="#1f4e78")
             ax_km_d.tick_params(axis="y", labelcolor="#0f766e")
 
@@ -2807,7 +2786,7 @@ try:
             ax_muf_d.tick_params(axis="x", rotation=30, labelsize=8.5)
 
             ax_muf_d.set_title(
-                f"Tagesverlauf (24h): MUF(3000) vs. größte WSPR-Distanz (Stand: {t_ende_d.strftime('%d.%m.%Y %H:%M')} Uhr)",
+                f"Tagesverlauf (24h): MUF(3000) Juliusruh vs. größte WSPR-Distanz ab DL (Stand: {t_ende_d.strftime('%d.%m.%Y %H:%M')} Uhr)",
                 fontsize=12, fontweight="bold", pad=12, color="#1f4e78"
             )
             ax_muf_d.grid(True, linestyle="--", alpha=0.35, zorder=0)
@@ -2820,7 +2799,7 @@ try:
 
             fig_md.text(
                 0.01, 0.01,
-                "Quellen: Ionosonde Juliusruh (JR055) via KC2G & WSPR Live (db1.wspr.live, Senden aus DL, 1h-Spitzendistanz)",
+                "Quellen: Ionosonde Juliusruh (JR055) via KC2G & WSPR Live (db1.wspr.live, Senden aus DL, 1h-Spitzendistanz im gleichen 24h-Fenster)",
                 fontsize=7.8, color="#555555"
             )
             plt.tight_layout(rect=[0, 0.03, 1, 1])
@@ -2831,13 +2810,13 @@ try:
                 '<div id="muf-vs-wspr-distanz" class="card">'
                 '<div class="card-head"><h2>Tagesverlauf (24h): MUF(3000) vs. größte WSPR-Distanz</h2><a href="#top">&uarr; Nach oben</a></div>'
                 + _info_details_html(
-                    "Doppelachsen-Diagramm über 24 Stunden: links der Verlauf von MUF(3000)F₂ (Juliusruh) in MHz und rechts die größte erzielte WSPR-Sprung- bzw. Gesamtdistanz pro Stunde (Senden aus DL) in km als Säulen und Linie.",
-                    "Juliusruh-MUF-Verlauf (<code>JR055</code>) sowie 24h-WSPR-Distanzen (50–25.000 km) aus <code>wspr_dl_24h.json</code> bzw. <code>db1.wspr.live</code>.",
-                    "Alle gültigen WSPR-Spots im 24h-Fenster von Juliusruh werden stündlich gruppiert und jeweils auf ihre maximale Distanz (<code>max_km</code>) und Spotanzahl ausgewertet."
+                    "Gegenüberstellung im selben 24-Stunden-Zeitfenster: links die gemessene MUF(3000)F₂ über Juliusruh [MHz] und rechts die jeweils größte erreichte WSPR-Distanz deutscher Stationen pro Stunde [km].",
+                    "Juliusruh-MUF-Verlauf (<code>JR055</code>) sowie 24h-WSPR-Distanzen (50–20.000 km, Senden aus DL) aus <code>wspr_dl_24h.json</code> bzw. <code>db1.wspr.live</code>.",
+                    "Alle gültigen WSPR-Spots im exakten 24h-Zeitraum der Juliusruh-Daten werden in 1-Stunden-Blöcke gruppiert und auf ihre Maximaldistanz (<code>max_km</code>) ausgewertet."
                 ) +
                 '<div style="display:flex;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.8rem;">'
                 f'<div style="flex:1 1 200px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
-                f'<strong>Aktuelle MUF(3000):</strong> {akt_muf_d:.1f} MHz</div>'
+                f'<strong>Aktuelle MUF(3000):</strong> {akt_muf_d:.1f} MHz (24h-Max: {max_muf_24h:.1f} MHz)</div>'
                 f'<div style="flex:1 1 200px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
                 f'<strong>24h-Max WSPR-Distanz:</strong> {max_km_24h:,} km</div>'.replace(",", ".") +
                 f'<div style="flex:1 1 200px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
@@ -2853,7 +2832,6 @@ except Exception as e:
     import traceback
     print("Hinweis MUF vs. WSPR-Distanz (24h):", e)
     traceback.print_exc()
-
 jetzt_de = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M Uhr (%Z)")
 
 html_teile = [
