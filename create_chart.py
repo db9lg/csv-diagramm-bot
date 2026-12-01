@@ -1808,6 +1808,95 @@ try:
             plt.savefig("wspr_radar_dl.png")
             plt.close(fig_rad)
 
+            df_tabelle_sb = df_wspr.copy()
+            df_tabelle_sb["sektor_idx"] = (((df_tabelle_sb["azimuth"] + 15.0) % 360.0) // 30.0).astype(int)
+
+            sektor_titel_map = {
+                0: "0° Nord (345°–15°)",
+                1: "30° NNO (15°–45°)",
+                2: "60° ONO (45°–75°)",
+                3: "90° Ost (75°–105°)",
+                4: "120° OSO (105°–135°)",
+                5: "150° SSO (135°–165°)",
+                6: "180° Süd (165°–195°)",
+                7: "210° SSW (195°–225°)",
+                8: "240° WSW (225°–255°)",
+                9: "270° West (255°–285°)",
+                10: "300° WNW (285°–315°)",
+                11: "330° NNW (315°–345°)",
+            }
+
+            sektor_tabellen_html = []
+            for s_idx in range(12):
+                sub_s = df_tabelle_sb[df_tabelle_sb["sektor_idx"] == s_idx]
+                if sub_s.empty:
+                    continue
+
+                band_bloecke_html = []
+                for b_lbl in band_reihenfolge:
+                    sub_sb = (
+                        sub_s[sub_s["band_label"] == b_lbl]
+                        .sort_values(by="distance", ascending=False)
+                        .head(5)
+                    )
+                    if sub_sb.empty:
+                        continue
+
+                    zeilen_sb = []
+                    for rank_i, (_, r_sb) in enumerate(sub_sb.iterrows(), start=1):
+                        tx_c = str(r_sb.get("tx_sign", "–")).strip() or "–"
+                        rx_c = str(r_sb.get("rx_sign", "–")).strip() or "–"
+                        d_km_str = f"{int(round(float(r_sb['distance']))):,} km".replace(",", ".")
+                        az_str = f"{float(r_sb['azimuth']):.0f}°"
+                        snr_str = f"{float(r_sb['snr']):+.0f} dB"
+                        t_utc = pd.to_datetime(r_sb["time"], utc=True, errors="coerce")
+                        zeit_str = (
+                            t_utc.tz_convert("Europe/Berlin").strftime("%H:%M")
+                            if pd.notna(t_utc) else "–"
+                        )
+                        b_col_badge = band_farben_wspr.get(b_lbl, "#1f4e78")
+                        zeilen_sb.append(
+                            f'<tr style="border-bottom:1px solid #eef2f6;">'
+                            f'<td style="padding:0.32rem 0.45rem;color:#64748b;">{rank_i}</td>'
+                            f'<td style="padding:0.32rem 0.45rem;"><span style="background:{b_col_badge};color:#fff;padding:1px 6px;border-radius:3px;font-weight:bold;font-size:0.78rem;">{b_lbl}</span></td>'
+                            f'<td style="padding:0.32rem 0.45rem;font-family:monospace;">{tx_c}</td>'
+                            f'<td style="padding:0.32rem 0.45rem;font-family:monospace;">{rx_c}</td>'
+                            f'<td style="padding:0.32rem 0.45rem;font-weight:bold;text-align:right;">{d_km_str}</td>'
+                            f'<td style="padding:0.32rem 0.45rem;text-align:right;">{az_str}</td>'
+                            f'<td style="padding:0.32rem 0.45rem;text-align:right;">{snr_str}</td>'
+                            f'<td style="padding:0.32rem 0.45rem;color:#555;">{zeit_str}</td>'
+                            f'</tr>'
+                        )
+                    band_bloecke_html.extend(zeilen_sb)
+
+                if band_bloecke_html:
+                    sektor_tabellen_html.append(
+                        f'<details style="border:1px solid #d5e3f2;border-radius:6px;background:#f8fbff;margin-bottom:0.6rem;">'
+                        f'<summary style="cursor:pointer;padding:0.48rem 0.75rem;font-weight:600;color:#1f4e78;font-size:0.9rem;">'
+                        f'{sektor_titel_map[s_idx]} &ndash; {len(sub_s)} Spots gesamt</summary>'
+                        f'<div style="padding:0.55rem 0.75rem 0.75rem;background:#ffffff;overflow-x:auto;">'
+                        f'<table style="width:100%;border-collapse:collapse;font-size:0.83rem;text-align:left;">'
+                        f'<thead><tr style="background:#eef4fa;color:#1f4e78;border-bottom:2px solid #cdddec;">'
+                        f'<th style="padding:0.38rem 0.45rem;">#</th>'
+                        f'<th style="padding:0.38rem 0.45rem;">Band</th>'
+                        f'<th style="padding:0.38rem 0.45rem;">TX</th>'
+                        f'<th style="padding:0.38rem 0.45rem;">RX</th>'
+                        f'<th style="padding:0.38rem 0.45rem;text-align:right;">Distanz</th>'
+                        f'<th style="padding:0.38rem 0.45rem;text-align:right;">Azimut</th>'
+                        f'<th style="padding:0.38rem 0.45rem;text-align:right;">SNR</th>'
+                        f'<th style="padding:0.38rem 0.45rem;">Zeit</th>'
+                        f'</tr></thead><tbody>'
+                        + "".join(band_bloecke_html) +
+                        f'</tbody></table></div></details>'
+                    )
+
+            wspr_sektor_top5_html = (
+                '<div style="margin-top:1.1rem;">'
+                '<h3 style="margin:0 0 0.55rem 0;font-size:1rem;color:#1f4e78;">Weiteste 5 Verbindungen pro Band und Sektor (Senden aus DL, letzte 1h)</h3>'
+                + ("".join(sektor_tabellen_html) if sektor_tabellen_html else "<p style='margin:0;font-size:0.85rem;color:#555;'>Keine Sektor-Daten vorhanden.</p>") +
+                '</div>'
+            )
+
             band_stats_zeilen = []
             for b_lbl in tab_baender:
                 grp_all = df_wspr[df_wspr["band_label"] == b_lbl]
@@ -1835,6 +1924,7 @@ try:
                 + "".join(band_stats_zeilen) +
                 '</div>'
                 '<img src="wspr_radar_dl.png" alt="WSPR Ausbreitungsrad ab Deutschland (Senden aus DL, letzte 1 Stunde)">'
+                + globals().get("wspr_sektor_top5_html", "") +
                 '</div>'
             )
             print(f"WSPR-Sektor-Ausbreitungsrad (1h, Senden aus DL) erstellt ({len(df_rad)} Spots im 4.000-km-Radius).")
