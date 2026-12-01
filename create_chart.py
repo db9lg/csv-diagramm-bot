@@ -837,7 +837,6 @@ def _berechne_sonnenzeiten_juliusruh(datum_tag, lat=54.63, lon=13.38, hoehe_km=3
     cos_decl = np.cos(decl)
     sin_decl = np.sin(decl)
 
-    # 1. Boden (inkl. Refraktion -> Zenit 90.833°)
     zenith_boden = np.radians(90.833)
     cos_ha_boden = (np.cos(zenith_boden) - sin_lat * sin_decl) / (cos_lat * cos_decl)
 
@@ -850,7 +849,6 @@ def _berechne_sonnenzeiten_juliusruh(datum_tag, lat=54.63, lon=13.38, hoehe_km=3
         sunrise_dt = basis + timedelta(minutes=float(sunrise_min))
         sunset_dt = basis + timedelta(minutes=float(sunset_min))
 
-    # 2. F2-Schicht in Höhe hoehe_km (Erdschatten-Grenze)
     r_erde = 6371.0
     verhaeltnis = min(1.0, r_erde / (r_erde + max(0.0, float(hoehe_km))))
     cos_zenith_f2 = -np.sqrt(max(0.0, 1.0 - verhaeltnis ** 2))
@@ -911,7 +909,6 @@ try:
         df_jr_all7d = df_jr_all7d[df_jr_all7d["time_dt"] >= (max_t - pd.Timedelta(days=7))].copy()
         df_jr = df_jr_all7d[df_jr_all7d["time_dt"] >= (max_t - pd.Timedelta(hours=24))].copy()
 
-    # Effektive F2-Höhe [km] automatisch aus Ionosonden (JR055 bevorzugt, sonst Mitteleuropa, Fallback 300 km)
     h_f2_km = 300.0
     sonden_by_code = {
         e.get("station", {}).get("code", ""): e
@@ -959,7 +956,6 @@ try:
         ax6.plot(df_jr["time_dt"], df_jr["muf"], marker="o", markersize=4.5, linewidth=2.2, color="#1f4e78", label="MUF(3000)F₂ [MHz] (3.000 km Sprung)")
         ax6.plot(df_jr["time_dt"], df_jr["fof2"], marker="s", markersize=4.0, linewidth=1.6, color="#5b9bd5", linestyle="--", label="f₀F₂ [MHz] (Steilstrahlung / NVIS)")
 
-        x_min, x_max = df_jr["time_dt"].min(), df_jr["time_dt"].max()
         ax6.set_ylim(2, y_obergrenze)
         ax6.set_title(
             f"Ionosonde Juliusruh (Rügen) – MUF(3000) & f₀F₂ Verlauf der letzten 24h (Stand: {max_t.strftime('%d.%m.%Y %H:%M')} Uhr)",
@@ -1072,7 +1068,6 @@ try:
         plt.close(fig6)
         juliusruh_card_html = '<div style="margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid #eef2f6;"><img src="juliusruh_muf_24h.png" alt="MUF(3000) und foF2 Verlauf über Juliusruh (24h)"></div>'
 
-    # DIAGRAMM 6b: MUF(3000) & foF2 Verlauf über Juliusruh (Letzte 7 Tage)
     if len(df_jr_all7d) >= 2:
         max_t_7d = df_jr_all7d["time_dt"].max()
         fig6_7d, ax6_7d = plt.subplots(figsize=(12, 5.0), dpi=150)
@@ -1155,29 +1150,19 @@ except Exception as e:
 # 2c. EUROPA-MUFD-KARTE AUS IONOSONDEN-MESSWERTEN (SHAPEFILES MIT FALLBACK)
 europa_mufd_card_html = ""
 EUROPA_UMRISSE = [
-    # Iberische Halbinsel (Spanien / Portugal)
     [(-9.5, 37.0), (-8.8, 41.8), (-9.3, 43.0), (-7.5, 43.7), (-1.8, 43.4), (3.2, 42.3), (0.8, 40.7), (-0.5, 38.5), (-5.3, 36.1), (-7.5, 37.1), (-9.5, 37.0)],
-    # Frankreich / Benelux
     [(-4.7, 48.0), (-1.5, 43.4), (3.1, 42.4), (7.5, 43.7), (7.6, 45.8), (6.0, 47.6), (8.2, 49.0), (6.1, 49.5), (6.4, 50.8), (4.8, 51.4), (2.5, 51.1), (1.6, 50.7), (-1.8, 49.7), (-4.7, 48.0)],
-    # Italien (Festland)
     [(7.6, 45.8), (8.5, 44.3), (10.3, 44.0), (12.3, 41.9), (14.2, 40.8), (15.7, 40.0), (16.5, 38.0), (15.7, 38.2), (17.1, 39.0), (18.4, 40.1), (16.8, 41.2), (14.0, 42.6), (12.4, 44.5), (13.8, 45.7), (12.2, 45.5), (10.6, 45.8), (7.6, 45.8)],
-    # Sizilien, Sardinien, Korsika
     [(12.4, 37.5), (15.2, 36.7), (15.6, 38.2), (14.5, 38.1), (12.4, 37.5)],
     [(8.2, 40.9), (9.8, 41.2), (9.5, 39.0), (8.4, 39.2), (8.2, 40.9)],
     [(8.6, 42.9), (9.5, 42.8), (9.3, 41.4), (8.7, 41.5), (8.6, 42.9)],
-    # Mitteleuropa (DE, CH, AT, CZ, PL, SK, HU)
     [(6.1, 50.8), (8.2, 49.0), (6.0, 47.6), (7.4, 45.9), (10.5, 45.9), (13.6, 46.5), (16.9, 48.1), (18.9, 49.5), (22.6, 49.1), (24.1, 49.8), (23.5, 54.4), (19.6, 54.4), (14.3, 53.9), (11.1, 54.4), (8.6, 53.6), (8.3, 54.9), (9.8, 54.8), (8.5, 53.5), (6.8, 53.5), (6.1, 50.8)],
-    # Großbritannien & Irland
     [(-5.7, 50.1), (-4.5, 51.6), (-5.2, 53.3), (-3.0, 53.4), (-3.5, 54.8), (-5.0, 55.2), (-5.7, 57.5), (-3.1, 58.6), (-1.8, 57.2), (-0.2, 53.5), (1.7, 52.5), (1.3, 51.2), (-1.5, 50.7), (-5.7, 50.1)],
     [(-10.3, 51.8), (-9.5, 54.3), (-7.2, 55.2), (-5.5, 54.4), (-6.1, 52.1), (-8.5, 51.5), (-10.3, 51.8)],
-    # Dänemark
     [(8.1, 55.5), (8.3, 57.1), (10.6, 57.7), (10.8, 56.1), (9.8, 54.8), (8.1, 55.5)],
     [(10.9, 55.2), (12.6, 55.7), (12.2, 54.7), (10.9, 55.2)],
-    # Skandinavien (NO, SE, FI)
     [(5.3, 59.0), (10.7, 59.1), (11.2, 58.9), (16.5, 56.6), (18.5, 59.3), (17.5, 63.0), (21.5, 65.0), (24.2, 65.8), (25.5, 65.0), (25.0, 60.2), (27.8, 60.5), (30.5, 62.5), (29.0, 69.8), (31.2, 70.1), (28.0, 71.0), (22.0, 70.6), (16.0, 68.5), (10.5, 63.8), (5.3, 59.0)],
-    # Baltikum
     [(21.0, 55.3), (24.4, 57.0), (24.5, 59.4), (28.1, 59.4), (27.5, 57.5), (24.3, 54.0), (21.0, 55.3)],
-    # Südosteuropa / Balkan / Griechenland / Rumänien / Bulgarien
     [(13.8, 45.7), (15.5, 44.3), (18.8, 42.4), (20.0, 40.2), (20.8, 39.0), (22.5, 36.6), (23.8, 37.8), (26.3, 40.8), (28.1, 41.2), (27.5, 43.3), (29.7, 45.2), (28.2, 45.4), (26.5, 47.8), (22.6, 48.2), (19.8, 46.1), (16.0, 46.2), (13.8, 45.7)],
 ]
 
@@ -1301,7 +1286,6 @@ try:
             shading="auto", cmap=cmap_eu, norm=norm_eu, alpha=0.75, zorder=1
         )
 
-        # Länderumrisse direkt aus Shapefile (.shp + .shx) lesen, sonst Fallback auf eingebaute Umrisse
         umrisse_quelle = "schematische Umrisse"
         shp_kandidaten = [
             "ne_50m_admin_0_countries.shp",
@@ -1543,8 +1527,6 @@ except Exception as e:
     print("Hinweis Skip-Rechner:", e)
 
 # 3c. WSPR-AUSBREITUNGSRAD AB DEUTSCHLAND (12 x 30°-SEKTOREN / 500-KM-RINGE – LETZTE 1H)
-# Richtung / Bedeutung: SENDEN aus DL (TX = deutsche Stationen -> wo werden wir gehört,
-# NICHT Empfang in DL). Geprüft anhand tx_sign (DA-DR) und tx_lat/tx_lon im Bereich DL.
 wspr_radar_html = ""
 wspr_karte_html = ""
 try:
@@ -1610,7 +1592,6 @@ try:
         df_rad = df_wspr[df_wspr["distance"] < max_rad_km].copy()
 
         if len(df_rad) >= 3:
-            # 0° = Mitte des Nord-Sektors [345°, 15°), 30° = [15°, 45°), ...
             df_rad["sektor_idx"] = (((df_rad["azimuth"] + 15.0) % 360.0) // 30.0).astype(int)
             df_rad["ring_idx"] = (df_rad["distance"] // ring_breite).astype(int)
 
@@ -1627,7 +1608,6 @@ try:
                 "80m":  "#8e44ad",
                 "160m": "#4a148c",
             }
-            # Top-down (höchste Frequenz oben -> niedrigste Frequenz unten)
             band_reihenfolge = ["6m", "10m", "12m", "15m", "17m", "20m", "30m", "40m", "60m", "80m", "160m"]
 
             fig_rad = plt.figure(figsize=(13.8, 9.0), dpi=150)
@@ -1732,7 +1712,6 @@ try:
                 title_fontsize=8.3, fontsize=8.3, framealpha=0.95
             )
 
-            # Tabelle rechts unter der Bandlegende: echte 1h-Distanzen sortiert nach Top-Entfernung (Max absteigend)
             band_stats_liste = []
             for b in band_reihenfolge:
                 grp_b = df_wspr[df_wspr["band_label"] == b]
@@ -1831,8 +1810,6 @@ try:
             print(f"WSPR-Sektor-Ausbreitungsrad (1h, Senden aus DL) erstellt ({len(df_rad)} Spots im 4.000-km-Radius).")
 
         # 3d. WELT-/ÜBERSICHTSKARTE: WO DEUTSCHE STATIONEN GEHÖRT WERDEN (LETZTE 1H)
-        # Richtung / Bedeutung: SENDEN aus DL (TX = deutsche Stationen -> wo werden wir gehört,
-        # NICHT Empfang in DL). Zeigt die Empfangsorte (rx_lat, rx_lon) der letzten 1h.
         if "rx_lat" in df_wspr.columns and "rx_lon" in df_wspr.columns:
             df_rx_map = df_wspr.dropna(subset=["rx_lat", "rx_lon"]).copy()
             df_rx_map = df_rx_map[
@@ -1869,12 +1846,10 @@ try:
                         ax_wk.plot(px, py, color="#475569", linewidth=1.0, alpha=0.85, zorder=2)
                     umrisse_quelle_wk = "schematische Umrisse"
 
-                # Verbindungslinien von Mitteleuropa (ca. 10.4°E, 51.1°N) zu den Empfangsorten
                 dl_lon, dl_lat = 10.4, 51.1
                 for _, row_rx in df_rx_map.iterrows():
                     b_lbl = row_rx["band_label"]
                     col_b = band_farben_wspr.get(b_lbl, "#1f4e78")
-                    # Datumsgrenzen-Sprünge bei weiten Linien vermeiden
                     if abs(float(row_rx["rx_lon"]) - dl_lon) < 160.0:
                         ax_wk.plot(
                             [dl_lon, float(row_rx["rx_lon"])],
@@ -1882,12 +1857,10 @@ try:
                             color=col_b, linewidth=0.55, alpha=0.35, zorder=2
                         )
 
-                aktive_baender_karte = []
                 for b_lbl in band_reihenfolge:
                     sub_b = df_rx_map[df_rx_map["band_label"] == b_lbl]
                     if sub_b.empty:
                         continue
-                    aktive_baender_karte.append(b_lbl)
                     ax_wk.scatter(
                         sub_b["rx_lon"], sub_b["rx_lat"],
                         s=34, c=band_farben_wspr.get(b_lbl, "#1f4e78"),
@@ -1895,7 +1868,6 @@ try:
                         label=f"{b_lbl} (n={len(sub_b)})", zorder=4
                     )
 
-                # Markierung Senderregion Deutschland
                 ax_wk.scatter(
                     [dl_lon], [dl_lat],
                     s=75, marker="*", c="#facc15", edgecolors="#111111",
@@ -1948,7 +1920,6 @@ try:
         now_berlin.date(), lat=51.1, lon=10.4, hoehe_km=300.0
     )
 
-    # Greyline-Fenster (ca. +/- 45 Min. um Sonnenauf- und Sonnenuntergang am Boden)
     greyline_fenster = []
     for label_gl, ref_dt in [("Morgen-Greyline", sr_dt_160), ("Abend-Greyline", ss_dt_160)]:
         if ref_dt is not None:
@@ -1966,7 +1937,6 @@ try:
     if sr_dt_160 is not None and ss_dt_160 is not None and sr_dt_160 < now_naive < ss_dt_160:
         ist_tag_aktiv = True
 
-    # D-Schicht-Dämpfung aus Tageslicht, GOES-Röntgenfluss und geomagnetischer Aktivität
     flux_akt = float(globals().get("aktuell_flux", 1e-7))
     ap_akt = float(globals().get("aktueller_ap", 10))
     kp_akt = float(globals().get("aktueller_kp", max(1.0, ap_akt / 5.0)))
@@ -2002,7 +1972,6 @@ try:
         geomag_160_bg = "#d1e7dd"
         geomag_160_fg = "#0f5132"
 
-    # WSPR 160m (band = 1) – letzte 24h, Senden aus DL
     df_160 = pd.DataFrame()
     if os.path.exists("wspr_160m_24h.json") and os.path.getsize("wspr_160m_24h.json") > 10:
         df_160 = pd.read_json("wspr_160m_24h.json", lines=True)
@@ -2128,7 +2097,6 @@ except Exception as e:
 # 3f. SPORADIC-E (Es) FRÜHERKENNUNG AUS WSPR (10m/6m SHORT-SKIP 600–2300 KM) & IONOSONDEN
 sporadic_e_html = ""
 try:
-    # 1) Ionosonden auf foEs (kritische Frequenz der sporadischen E-Schicht) und E-Schicht-Ausreißer prüfen
     es_sonden_treffer = []
     max_foes_eu = 0.0
     if "sonden_daten" in globals() and isinstance(sonden_daten, list):
@@ -2160,7 +2128,6 @@ try:
 
     es_sonden_treffer.sort(reverse=True)
 
-    # 2) WSPR 10m (band = 28) & 6m (band = 50) Kurz-Skips (600–2300 km) aus/nach DL (letzte 1h)
     df_es_wspr = pd.DataFrame()
     if os.path.exists("wspr_es_1h.json") and os.path.getsize("wspr_es_1h.json") > 10:
         df_es_wspr = pd.read_json("wspr_es_1h.json", lines=True)
@@ -2206,7 +2173,6 @@ try:
         df_es_wspr = df_es_wspr.dropna(subset=["time_de", "band", "distance", "azimuth", "snr"])
         df_es_wspr = df_es_wspr[df_es_wspr["distance"].between(600, 2300)].copy()
 
-        # Auf 10m nur als Es werten, wenn reguläre F2-MUF in Mitteleuropa unter 26 MHz liegt (oder Nacht ist)
         muf_f2_check = float(globals().get("muf_ref", 18.0))
         if muf_f2_check >= 26.0:
             df_es_wspr = df_es_wspr[df_es_wspr["band"] == 50].copy()
@@ -2268,7 +2234,6 @@ try:
             es_grafik_html = '<div style="margin-top:0.85rem;"><img src="sporadic_e_1h.png" alt="Sporadic-E WSPR Kurz-Skips 10m und 6m"></div>'
             print(f"Sporadic-E-Diagramm erstellt (6m: {n_es_6m}, 10m: {n_es_10m}).")
 
-    # Gesamtbewertung Sporadic-E
     if n_es_6m >= 2 or max_foes_eu >= 13.5:
         es_status_lbl = "Aktiv bis 6m (50 MHz)!"
         es_status_bg = "#d1e7dd"
@@ -2600,6 +2565,187 @@ except Exception as e:
     print("Hinweis MUF vs. WSPR (24h):", e)
     traceback.print_exc()
 
+# 3h. TAGESVERLAUF (24H): MUF(3000) VS. GRÖSSTE WSPR-DISTANZ
+muf_vs_wspr_dist_html = ""
+try:
+    df_wspr_dist_24h = pd.DataFrame()
+    if "df_wspr_24h" in globals() and isinstance(globals()["df_wspr_24h"], pd.DataFrame) and not globals()["df_wspr_24h"].empty:
+        df_wspr_dist_24h = globals()["df_wspr_24h"].copy()
+    elif os.path.exists("wspr_dl_24h.json") and os.path.getsize("wspr_dl_24h.json") > 10:
+        df_wspr_dist_24h = pd.read_json("wspr_dl_24h.json", lines=True)
+    else:
+        try:
+            sql_wspr_dist_24h = """
+            SELECT
+                time,
+                band,
+                tx_sign,
+                rx_sign,
+                distance,
+                azimuth,
+                snr
+            FROM wspr.rx
+            WHERE time >= now() - INTERVAL 24 HOUR
+              AND (
+                  tx_sign LIKE 'DA%' OR tx_sign LIKE 'DB%' OR tx_sign LIKE 'DC%' OR
+                  tx_sign LIKE 'DD%' OR tx_sign LIKE 'DE%' OR tx_sign LIKE 'DF%' OR
+                  tx_sign LIKE 'DG%' OR tx_sign LIKE 'DH%' OR tx_sign LIKE 'DJ%' OR
+                  tx_sign LIKE 'DK%' OR tx_sign LIKE 'DL%' OR tx_sign LIKE 'DM%' OR
+                  tx_sign LIKE 'DN%' OR tx_sign LIKE 'DO%' OR tx_sign LIKE 'DP%' OR
+                  tx_sign LIKE 'DQ%' OR tx_sign LIKE 'DR%'
+              )
+              AND tx_lat BETWEEN 47.2 AND 55.1
+              AND tx_lon BETWEEN 5.8 AND 15.1
+              AND distance BETWEEN 50 AND 20000
+            ORDER BY time ASC
+            LIMIT 15000
+            FORMAT JSONEachRow
+            """
+            wspr_dist_url = f"https://db1.wspr.live/?query={quote(sql_wspr_dist_24h.strip())}"
+            df_wspr_dist_24h = pd.read_json(wspr_dist_url, lines=True)
+        except Exception as e_wdist:
+            print("Hinweis WSPR-Distanz 24h Abfrage:", e_wdist)
+
+    if df_wspr_dist_24h.empty:
+        kandidaten_dist = []
+        for name_df in ("df_wspr", "df_160", "df_es_wspr"):
+            if name_df in globals() and isinstance(globals()[name_df], pd.DataFrame) and not globals()[name_df].empty:
+                kandidaten_dist.append(globals()[name_df])
+        if kandidaten_dist:
+            df_wspr_dist_24h = pd.concat(kandidaten_dist, ignore_index=True)
+
+    df_muf_dist_24h = pd.DataFrame()
+    if "df_jr" in globals() and isinstance(globals()["df_jr"], pd.DataFrame) and not globals()["df_jr"].empty:
+        df_muf_dist_24h = globals()["df_jr"][["time_dt", "muf"]].dropna().sort_values("time_dt").copy()
+
+    if not df_wspr_dist_24h.empty and "distance" in df_wspr_dist_24h.columns and not df_muf_dist_24h.empty:
+        if "time_plot" in df_wspr_dist_24h.columns:
+            t_raw_d = pd.to_datetime(df_wspr_dist_24h["time_plot"], errors="coerce")
+            if getattr(t_raw_d.dt, "tz", None) is not None:
+                t_raw_d = t_raw_d.dt.tz_convert("Europe/Berlin").dt.tz_localize(None)
+            df_wspr_dist_24h["t_dist"] = t_raw_d
+        elif "time_de" in df_wspr_dist_24h.columns:
+            t_raw_d = pd.to_datetime(df_wspr_dist_24h["time_de"], errors="coerce")
+            if getattr(t_raw_d.dt, "tz", None) is not None:
+                t_raw_d = t_raw_d.dt.tz_convert("Europe/Berlin").dt.tz_localize(None)
+            df_wspr_dist_24h["t_dist"] = t_raw_d
+        else:
+            df_wspr_dist_24h["t_dist"] = (
+                pd.to_datetime(df_wspr_dist_24h["time"], utc=True, errors="coerce")
+                .dt.tz_convert("Europe/Berlin")
+                .dt.tz_localize(None)
+            )
+
+        df_wspr_dist_24h["distance"] = pd.to_numeric(df_wspr_dist_24h["distance"], errors="coerce")
+        df_wspr_dist_24h = df_wspr_dist_24h.dropna(subset=["t_dist", "distance"]).copy()
+        df_wspr_dist_24h = df_wspr_dist_24h[df_wspr_dist_24h["distance"].between(50, 25000)].sort_values("t_dist")
+
+        t_start_d = df_muf_dist_24h["time_dt"].min()
+        t_ende_d = df_muf_dist_24h["time_dt"].max()
+        df_d_win = df_wspr_dist_24h[
+            (df_wspr_dist_24h["t_dist"] >= t_start_d - pd.Timedelta(hours=1)) &
+            (df_wspr_dist_24h["t_dist"] <= t_ende_d + pd.Timedelta(minutes=30))
+        ].copy()
+
+        if not df_d_win.empty:
+            df_d_win["hour_bin"] = df_d_win["t_dist"].dt.floor("1h")
+            df_d_hourly = (
+                df_d_win.groupby("hour_bin", as_index=False)
+                .agg(
+                    max_km=("distance", "max"),
+                    spots=("distance", "count"),
+                )
+                .sort_values("hour_bin")
+                .reset_index(drop=True)
+            )
+            df_d_hourly["time_bin_mid"] = df_d_hourly["hour_bin"] + pd.Timedelta(minutes=30)
+
+            akt_muf_d = float(df_muf_dist_24h["muf"].tail(1).mean())
+            max_km_24h = int(df_d_hourly["max_km"].max())
+            akt_km_1h = int(df_d_hourly["max_km"].tail(1).mean())
+
+            fig_md, ax_muf_d = plt.subplots(figsize=(12, 5.3), dpi=150)
+            ax_km_d = ax_muf_d.twinx()
+
+            ax_km_d.bar(
+                df_d_hourly["time_bin_mid"], df_d_hourly["max_km"],
+                width=0.032, color="#0d9488", alpha=0.28,
+                edgecolor="#0f766e", linewidth=0.8,
+                label="Größte WSPR-Distanz (1h-Max, Senden aus DL) [km]", zorder=1
+            )
+            ax_km_d.plot(
+                df_d_hourly["time_bin_mid"], df_d_hourly["max_km"],
+                color="#0f766e", linewidth=1.6, marker="^", markersize=4.5,
+                alpha=0.9, zorder=3
+            )
+
+            ax_muf_d.plot(
+                df_muf_dist_24h["time_dt"], df_muf_dist_24h["muf"],
+                color="#1f4e78", linewidth=2.3, marker="o", markersize=3.5,
+                label="MUF(3000)F₂ Juliusruh [MHz]", zorder=4
+            )
+
+            y_top_muf_d = max(32.0, float(df_muf_dist_24h["muf"].max()) + 3.0)
+            y_top_km_d = max(5000.0, float(df_d_hourly["max_km"].max()) * 1.15)
+
+            ax_muf_d.set_ylim(1.0, y_top_muf_d)
+            ax_km_d.set_ylim(0, y_top_km_d)
+
+            ax_muf_d.set_ylabel("MUF(3000)F₂ [MHz]", color="#1f4e78", fontsize=10, fontweight="bold")
+            ax_km_d.set_ylabel("Größte WSPR-Distanz [km]", color="#0f766e", fontsize=10, fontweight="bold")
+            ax_muf_d.tick_params(axis="y", labelcolor="#1f4e78")
+            ax_km_d.tick_params(axis="y", labelcolor="#0f766e")
+
+            ax_muf_d.set_xlabel("Ortszeit (MEZ / MESZ)", fontsize=10)
+            ax_muf_d.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
+            ax_muf_d.xaxis.set_major_locator(mdates.HourLocator(interval=2))
+            ax_muf_d.tick_params(axis="x", rotation=30, labelsize=8.5)
+
+            ax_muf_d.set_title(
+                f"Tagesverlauf (24h): MUF(3000) vs. größte WSPR-Distanz (Stand: {t_ende_d.strftime('%d.%m.%Y %H:%M')} Uhr)",
+                fontsize=12, fontweight="bold", pad=12, color="#1f4e78"
+            )
+            ax_muf_d.grid(True, linestyle="--", alpha=0.35, zorder=0)
+            ax_muf_d.spines["top"].set_visible(False)
+            ax_km_d.spines["top"].set_visible(False)
+
+            lines_m, labels_m = ax_muf_d.get_legend_handles_labels()
+            lines_k, labels_k = ax_km_d.get_legend_handles_labels()
+            ax_muf_d.legend(lines_m + lines_k, labels_m + labels_k, loc="upper left", fontsize=8.3, framealpha=0.92)
+
+            fig_md.text(
+                0.01, 0.01,
+                "Quellen: Ionosonde Juliusruh (JR055) via KC2G & WSPR Live (db1.wspr.live, Senden aus DL, 1h-Spitzendistanz)",
+                fontsize=7.8, color="#555555"
+            )
+            plt.tight_layout(rect=[0, 0.03, 1, 1])
+            plt.savefig("muf_vs_wspr_distanz.png")
+            plt.close(fig_md)
+
+            muf_vs_wspr_dist_html = (
+                '<div id="muf-vs-wspr-distanz" class="card">'
+                '<div class="card-head"><h2>Tagesverlauf (24h): MUF(3000) vs. größte WSPR-Distanz</h2><a href="#top">&uarr; Nach oben</a></div>'
+                '<div style="display:flex;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.8rem;">'
+                f'<div style="flex:1 1 200px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
+                f'<strong>Aktuelle MUF(3000):</strong> {akt_muf_d:.1f} MHz</div>'
+                f'<div style="flex:1 1 200px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
+                f'<strong>24h-Max WSPR-Distanz:</strong> {max_km_24h:,} km</div>'.replace(",", ".") +
+                f'<div style="flex:1 1 200px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
+                f'<strong>Letzte Stunde Max-Distanz:</strong> {akt_km_1h:,} km</div>'.replace(",", ".") +
+                f'<div style="flex:1 1 240px;background:#e8f1fb;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
+                f'<strong>Ausgewertete 1h-Fenster:</strong> {len(df_d_hourly)}h</div>'
+                '</div>'
+                '<img src="muf_vs_wspr_distanz.png" alt="Tagesverlauf MUF(3000) und größte WSPR-Distanz">'
+                '</div>'
+            )
+            print(f"24h-Diagramm MUF vs. WSPR-Distanz erstellt (Max: {max_km_24h:,} km).".replace(",", "."))
+except Exception as e:
+    import traceback
+    print("Hinweis MUF vs. WSPR-Distanz (24h):", e)
+    traceback.print_exc()
+
+jetzt_de = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M Uhr (%Z)")
+
 html_teile = [
     '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">',
     '<title>HF-Ausbreitung, Ionosphäre &amp; Weltraumwetter</title>',
@@ -2624,14 +2770,12 @@ html_teile = [
     f'<div class="status-item"><strong>Aktueller F10.7 ({letztes_datum.strftime("%d.%m.")} – {f107_quelle_hinweis}):</strong> {aktueller_sfu:.1f} sfu</div>',
     f'<div class="status-item"><strong>Sonnenflecken (SN):</strong> {aktueller_sn}</div>',
     f'<div class="status-item"><strong>Ap-Index:</strong> {aktueller_ap}</div>',
-    flare_status_html,
-    sonnenwind_status_html,
+    globals().get("flare_status_html", ""),
+    globals().get("sonnenwind_status_html", ""),
     '</div>',
     '<nav class="toc-bar"><strong>Schnellwahl:</strong>',
     '<a href="#baender">Bandprognose</a>',
     '<a href="#europa-sonden">Ionosonden &amp; MUFD-Karte</a>',
-    '<a href="#muf-vs-wspr">MUF vs. WSPR</a>',
-    '<a href="#muf-vs-wspr-distanz">MUF vs. Distanz</a>',
     '<a href="#skip-rechner">Tote Zone / Sprung</a>',
     '<a href="#wspr-radar">WSPR-Rad (DL)</a>',
     '<a href="#wspr-karte">WSPR-Karte (DL)</a>',
@@ -2655,7 +2799,6 @@ html_teile = [
     globals().get("wspr_radar_html", ""),
     globals().get("wspr_karte_html", ""),
     globals().get("topband_160m_html", ""),
-    globals().get("sporadic_e_html", ""),
     globals().get("sporadic_e_html", ""),
     globals().get("muf_vs_wspr_html", ""),
     globals().get("muf_vs_wspr_dist_html", ""),
