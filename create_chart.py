@@ -1799,7 +1799,7 @@ try:
                 '<div id="wspr-radar" class="card">'
                 '<div class="card-head"><h2>WSPR-Ausbreitungsrad ab Deutschland (Senden aus DL, letzte 1h)</h2><a href="#top">&uarr; Nach oben</a></div>'
                 f'<p style="margin-top:0;margin-bottom:0.8rem;font-size:0.88rem;color:#555;">'
-                f'<strong>Senden aus DL (wo werden wir gehört):</strong> {len(df_wspr)} Empfangsberichte deutscher WSPR-Aussendungen '
+                f'<strong>Senden aus DL (wo werden wir gehört):</strong> {len(df_wspr)} Empfangsberichte deutscher WSPR-Sender '
                 f'der letzten Stunde (Stand: {stand_wspr_de}) in 12 Richtungssektoren (0° = Mitte Nord-Sektor 345°–15°) und 500-km-Entfernungsringen.</p>'
                 '<div style="display:flex;flex-wrap:wrap;gap:0.45rem;margin-bottom:0.9rem;">'
                 + "".join(band_stats_zeilen) +
@@ -2161,6 +2161,7 @@ try:
     n_es_6m = 0
     n_es_10m = 0
     es_grafik_html = ""
+    es_tabelle_html = ""
     es_stand_str = ""
 
     if not df_es_wspr.empty:
@@ -2234,6 +2235,63 @@ try:
             es_grafik_html = '<div style="margin-top:0.85rem;"><img src="sporadic_e_1h.png" alt="Sporadic-E WSPR Kurz-Skips 10m und 6m"></div>'
             print(f"Sporadic-E-Diagramm erstellt (6m: {n_es_6m}, 10m: {n_es_10m}).")
 
+            df_es_top50 = (
+                df_es_wspr.sort_values(by="distance", ascending=False)
+                .head(50)
+                .reset_index(drop=True)
+            )
+            band_anzeige_es = {50: "6m (50 MHz)", 28: "10m (28 MHz)"}
+            tab_zeilen_es = []
+            for idx_es, row_es in df_es_top50.iterrows():
+                b_code = int(row_es["band"])
+                b_txt = band_anzeige_es.get(b_code, f"{b_code} MHz")
+                tx_txt = str(row_es.get("tx_sign", "–")).strip() or "–"
+                rx_txt = str(row_es.get("rx_sign", "–")).strip() or "–"
+                dist_km = int(round(float(row_es["distance"])))
+                dist_txt = f"{dist_km:,} km".replace(",", ".")
+                az_txt = f"{float(row_es['azimuth']):.0f}°" if pd.notna(row_es.get("azimuth")) else "–"
+                snr_txt = f"{float(row_es['snr']):+.0f} dB" if pd.notna(row_es.get("snr")) else "–"
+                zeit_txt = (
+                    row_es["time_de"].strftime("%d.%m. %H:%M")
+                    if pd.notna(row_es.get("time_de"))
+                    else "–"
+                )
+                bg_row = "#ffffff" if idx_es % 2 == 0 else "#f8fafc"
+                tab_zeilen_es.append(
+                    f'<tr style="background:{bg_row};border-bottom:1px solid #eef2f6;">'
+                    f'<td style="padding:0.4rem 0.55rem;color:#666;">{idx_es + 1}</td>'
+                    f'<td style="padding:0.4rem 0.55rem;font-weight:bold;color:#1f4e78;">{b_txt}</td>'
+                    f'<td style="padding:0.4rem 0.55rem;font-family:monospace;">{tx_txt}</td>'
+                    f'<td style="padding:0.4rem 0.55rem;font-family:monospace;">{rx_txt}</td>'
+                    f'<td style="padding:0.4rem 0.55rem;font-weight:bold;text-align:right;">{dist_txt}</td>'
+                    f'<td style="padding:0.4rem 0.55rem;text-align:right;">{az_txt}</td>'
+                    f'<td style="padding:0.4rem 0.55rem;text-align:right;">{snr_txt}</td>'
+                    f'<td style="padding:0.4rem 0.55rem;color:#555;">{zeit_txt}</td>'
+                    f'</tr>'
+                )
+
+            es_tabelle_html = (
+                '<div style="margin-top:1rem;">'
+                f'<h3 style="margin:0 0 0.5rem 0;font-size:1rem;color:#1f4e78;">Top {len(df_es_top50)} weiteste Sporadic-E-Spots (600–2.300 km, 1h)</h3>'
+                '<div style="overflow-x:auto;max-height:360px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:6px;">'
+                '<table style="width:100%;border-collapse:collapse;font-size:0.85rem;text-align:left;">'
+                '<thead style="position:sticky;top:0;background:#eef4fa;color:#1f4e78;border-bottom:2px solid #cdddec;">'
+                '<tr>'
+                '<th style="padding:0.45rem 0.55rem;">#</th>'
+                '<th style="padding:0.45rem 0.55rem;">Band</th>'
+                '<th style="padding:0.45rem 0.55rem;">TX</th>'
+                '<th style="padding:0.45rem 0.55rem;">RX</th>'
+                '<th style="padding:0.45rem 0.55rem;text-align:right;">Distanz</th>'
+                '<th style="padding:0.45rem 0.55rem;text-align:right;">Azimut</th>'
+                '<th style="padding:0.45rem 0.55rem;text-align:right;">SNR</th>'
+                '<th style="padding:0.45rem 0.55rem;">Zeit (MEZ/MESZ)</th>'
+                '</tr>'
+                '</thead>'
+                '<tbody>'
+                + "".join(tab_zeilen_es) +
+                '</tbody></table></div></div>'
+            )
+
     if n_es_6m >= 2 or max_foes_eu >= 13.5:
         es_status_lbl = "Aktiv bis 6m (50 MHz)!"
         es_status_bg = "#d1e7dd"
@@ -2277,7 +2335,7 @@ try:
         '<p style="margin:0.35rem 0 0;font-size:0.84rem;color:#555;">'
         'Erkennt sporadische E-Schicht-Wolken anhand von Kurz-Sprung-Verbindungen (600–2.300 km) auf 6m &amp; 10m (bei F2-MUF &lt; 26 MHz) '
         'sowie erhöhten kritischen E-Schicht-Frequenzen (<strong>foEs ≥ 6,5 MHz</strong>) europäischer Ionosonden.</p>'
-        + es_grafik_html +
+        + es_grafik_html + es_tabelle_html +
         '</div>'
     )
 except Exception as e:
