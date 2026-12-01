@@ -2645,6 +2645,10 @@ try:
             req = urllib.request.Request(
                 "https://db1.wspr.live/",
                 data=sql_wspr_f_24h.encode("utf-8"),
+                headers={
+                    "User-Agent": "Mozilla/5.0",
+                    "Content-Type": "text/plain; charset=utf-8",
+                },
                 method="POST",
             )
             with urllib.request.urlopen(req, timeout=20) as resp:
