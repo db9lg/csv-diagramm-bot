@@ -2786,8 +2786,7 @@ except Exception as e:
 jetzt_de = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M Uhr (%Z)")
 
 info_box_eintraege = [
-    '<li><strong>Aktueller Hinweis:</strong> Hier kannst du kurze Beobachtungen oder Hinweise zur Ausbreitung eintragen.</li>',
-    '<li><strong>WSPR / Ionosphäre:</strong> Bei fehlenden 24h-Daten greifen die vorhandenen Diagramme und Live-Sonden automatisch weiter.</li>',
+    '<li><strong>Aktueller Hinweis:</strong> Die MUF(3000) gegen WSPR-Auswertungen sind aktuell deaktiviert, die haben einen Fehler ...</li>',
     # '<li><strong>Ausgeblendeter Punkt:</strong> Mit # am Zeilenanfang leicht deaktivierbar.</li>',
 ]
 
