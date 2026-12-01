@@ -2125,7 +2125,7 @@ try:
 except Exception as e:
     print("Hinweis 160m-Spezial:", e)
 
-# 3f. SPORADIC-E (Es) FRÜHERKENNUNG AUS WSPR (10m/6m KURZ-SKIPS 600–2300 KM) & IONOSONDEN
+# 3f. SPORADIC-E (Es) FRÜHERKENNUNG AUS WSPR (10m/6m SHORT-SKIP 600–2300 KM) & IONOSONDEN
 sporadic_e_html = ""
 try:
     # 1) Ionosonden auf foEs (kritische Frequenz der sporadischen E-Schicht) und E-Schicht-Ausreißer prüfen
