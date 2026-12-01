@@ -1,6 +1,9 @@
+import io
 import json
 import os
 import struct
+import time
+import urllib.request
 from urllib.parse import quote
 import pandas as pd
 import numpy as np
@@ -2452,44 +2455,66 @@ for band_name, (st_tag, bg_tag, txt_tag), (st_nacht, bg_nacht, txt_nacht) in bae
         f'</div></div>'
     )
 
+# EINMAL-DOWNLOAD FÜR 24H-WSPR-DATEN (DL) -> wspr_dl_24h.json (MIT 15-MIN-CACHE)
+wspr_24h_pfad = "wspr_dl_24h.json"
+cache_sekunden = 900  # 15 Minuten Cache
+soll_laden = (
+    not os.path.exists(wspr_24h_pfad)
+    or os.path.getsize(wspr_24h_pfad) <= 10
+    or (time.time() - os.path.getmtime(wspr_24h_pfad)) > cache_sekunden
+)
+
+if soll_laden:
+    sql_wspr_all_24h = """
+    SELECT
+        time,
+        band,
+        tx_sign,
+        rx_sign,
+        tx_freq,
+        distance,
+        azimuth,
+        snr
+    FROM wspr.rx
+    WHERE time >= now() - INTERVAL 24 HOUR
+      AND substring(tx_sign, 1, 2) IN (
+          'DA','DB','DC','DD','DE','DF','DG','DH','DJ',
+          'DK','DL','DM','DN','DO','DP','DQ','DR'
+      )
+      AND tx_lat BETWEEN 47.2 AND 55.1
+      AND tx_lon BETWEEN 5.8 AND 15.1
+      AND distance BETWEEN 50 AND 20000
+    ORDER BY time DESC
+    LIMIT 25000
+    FORMAT JSONEachRow
+    """.strip()
+
+    try:
+        req = urllib.request.Request(
+            "https://db1.wspr.live/",
+            data=sql_wspr_all_24h.encode("utf-8"),
+            headers={
+                "User-Agent": "Mozilla/5.0",
+                "Content-Type": "text/plain; charset=utf-8",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            rohdaten = resp.read().decode("utf-8")
+
+        if rohdaten.strip():
+            with open(wspr_24h_pfad, "w", encoding="utf-8") as f_out:
+                f_out.write(rohdaten)
+            print("WSPR 24h-Daten (DL) einmalig aktualisiert und in wspr_dl_24h.json gespeichert.")
+    except Exception as e_dl24:
+        print("Hinweis WSPR-24h-Download:", e_dl24)
+
 # 3h. TAGESVERLAUF (24H): MUF(3000) VS. GRÖSSTE WSPR-DISTANZ
 muf_vs_wspr_dist_html = ""
 try:
     df_wspr_dist_24h = pd.DataFrame()
-    if os.path.exists("wspr_dl_24h.json") and os.path.getsize("wspr_dl_24h.json") > 10:
-        df_wspr_dist_24h = pd.read_json("wspr_dl_24h.json", lines=True)
-    else:
-        try:
-            sql_wspr_dist_24h = """
-            SELECT
-                time,
-                band,
-                tx_sign,
-                rx_sign,
-                distance,
-                azimuth,
-                snr
-            FROM wspr.rx
-            WHERE time >= now() - INTERVAL 24 HOUR
-              AND (
-                  tx_sign LIKE 'DA%' OR tx_sign LIKE 'DB%' OR tx_sign LIKE 'DC%' OR
-                  tx_sign LIKE 'DD%' OR tx_sign LIKE 'DE%' OR tx_sign LIKE 'DF%' OR
-                  tx_sign LIKE 'DG%' OR tx_sign LIKE 'DH%' OR tx_sign LIKE 'DJ%' OR
-                  tx_sign LIKE 'DK%' OR tx_sign LIKE 'DL%' OR tx_sign LIKE 'DM%' OR
-                  tx_sign LIKE 'DN%' OR tx_sign LIKE 'DO%' OR tx_sign LIKE 'DP%' OR
-                  tx_sign LIKE 'DQ%' OR tx_sign LIKE 'DR%'
-              )
-              AND tx_lat BETWEEN 47.2 AND 55.1
-              AND tx_lon BETWEEN 5.8 AND 15.1
-              AND distance BETWEEN 50 AND 20000
-            ORDER BY distance DESC
-            LIMIT 10000
-            FORMAT JSONEachRow
-            """
-            wspr_dist_url = f"https://db1.wspr.live/?query={quote(sql_wspr_dist_24h.strip())}"
-            df_wspr_dist_24h = pd.read_json(wspr_dist_url, lines=True)
-        except Exception as e_wdist:
-            print("Hinweis WSPR-Distanz 24h Abfrage:", e_wdist)
+    if os.path.exists(wspr_24h_pfad) and os.path.getsize(wspr_24h_pfad) > 10:
+        df_wspr_dist_24h = pd.read_json(wspr_24h_pfad, lines=True)
 
     df_muf_dist_24h = pd.DataFrame()
     if "df_jr" in globals() and isinstance(globals()["df_jr"], pd.DataFrame) and not globals()["df_jr"].empty:
@@ -2581,7 +2606,7 @@ try:
 
             fig_md.text(
                 0.01, 0.01,
-                "Quellen: Ionosonde Juliusruh (JR055) via KC2G & WSPR Live (db1.wspr.live, Senden aus DL, 1h-Spitzendistanz im gleichen 24h-Fenster)",
+                "Quellen: Ionosonde Juliusruh (JR055) via KC2G & WSPR Live (wspr_dl_24h.json / db1.wspr.live, Senden aus DL, 1h-Spitzendistanz im gleichen 24h-Fenster)",
                 fontsize=7.8, color="#555555"
             )
             plt.tight_layout(rect=[0, 0.03, 1, 1])
@@ -2593,7 +2618,7 @@ try:
                 '<div class="card-head"><h2>Tagesverlauf (24h): MUF(3000) vs. größte WSPR-Distanz</h2><a href="#top">&uarr; Nach oben</a></div>'
                 + _info_details_html(
                     "Gegenüberstellung im selben 24-Stunden-Zeitfenster: links die gemessene MUF(3000)F₂ über Juliusruh [MHz] und rechts die jeweils größte erreichte WSPR-Distanz deutscher Stationen pro Stunde [km].",
-                    "Juliusruh-MUF-Verlauf (<code>JR055</code>) sowie 24h-WSPR-Distanzen (50–20.000 km, Senden aus DL) aus <code>wspr_dl_24h.json</code> bzw. <code>db1.wspr.live</code>.",
+                    "Juliusruh-MUF-Verlauf (<code>JR055</code>) sowie 24h-WSPR-Distanzen (50–20.000 km, Senden aus DL) aus der gemeinsamen Cache-Datei <code>wspr_dl_24h.json</code>.",
                     "Alle gültigen WSPR-Spots im exakten 24h-Zeitraum der Juliusruh-Daten werden in 1-Stunden-Blöcke gruppiert und auf ihre Maximaldistanz (<code>max_km</code>) ausgewertet."
                 ) +
                 '<div style="display:flex;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.8rem;">'
@@ -2619,62 +2644,37 @@ except Exception as e:
 muf_vs_wspr_freq_html = ""
 try:
     df_wspr_f_24h = pd.DataFrame()
-    if os.path.exists("wspr_dl_24h.json") and os.path.getsize("wspr_dl_24h.json") > 10:
-        df_wspr_f_24h = pd.read_json("wspr_dl_24h.json", lines=True)
-    else:
-        try:
-            import io
-            import urllib.request
-
-            sql_wspr_f_24h = """
-            SELECT time, band, tx_sign, rx_sign, tx_freq, snr
-            FROM wspr.rx
-            WHERE time >= now() - INTERVAL 24 HOUR
-              AND substring(tx_sign, 1, 2) IN (
-                  'DA','DB','DC','DD','DE','DF','DG','DH','DJ',
-                  'DK','DL','DM','DN','DO','DP','DQ','DR'
-              )
-              AND tx_lat BETWEEN 47.2 AND 55.1
-              AND tx_lon BETWEEN 5.8 AND 15.1
-              AND tx_freq > 0
-            ORDER BY time DESC
-            LIMIT 20000
-            FORMAT JSONEachRow
-            """.strip()
-
-            req = urllib.request.Request(
-                "https://db1.wspr.live/",
-                data=sql_wspr_f_24h.encode("utf-8"),
-                headers={
-                    "User-Agent": "Mozilla/5.0",
-                    "Content-Type": "text/plain; charset=utf-8",
-                },
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                raw_lines = resp.read().decode("utf-8")
-
-            df_wspr_f_24h = pd.read_json(io.StringIO(raw_lines), lines=True)
-        except Exception as e_wfreq:
-            print("Hinweis WSPR-Frequenz 24h Abfrage:", e_wfreq)
+    if os.path.exists(wspr_24h_pfad) and os.path.getsize(wspr_24h_pfad) > 10:
+        df_wspr_f_24h = pd.read_json(wspr_24h_pfad, lines=True)
 
     df_muf_f_24h = pd.DataFrame()
     if "df_jr" in globals() and isinstance(globals()["df_jr"], pd.DataFrame) and not globals()["df_jr"].empty:
         df_muf_f_24h = globals()["df_jr"][["time_dt", "muf"]].dropna().sort_values("time_dt").copy()
 
-    # Frequenzspalte vereinheitlichen (MHz)
-    freq_col = None
-    for cand in ["tx_freq", "freq", "frequency"]:
-        if not df_wspr_f_24h.empty and cand in df_wspr_f_24h.columns:
-            freq_col = cand
-            break
+    band_mitten_mhz = {
+        -1: 0.137, 0: 0.474, 1: 1.838, 3: 3.569, 5: 5.357,
+        7: 7.040, 10: 10.140, 14: 14.097, 18: 18.106, 21: 21.096,
+        24: 24.926, 28: 28.126, 50: 50.294, 70: 70.091, 144: 144.490
+    }
 
-    if not df_wspr_f_24h.empty and freq_col is not None and not df_muf_f_24h.empty:
+    if not df_wspr_f_24h.empty and not df_muf_f_24h.empty:
         t_raw_f = pd.to_datetime(df_wspr_f_24h["time"], utc=True, errors="coerce")
         df_wspr_f_24h["t_freq"] = t_raw_f.dt.tz_convert("Europe/Berlin").dt.tz_localize(None)
 
-        f_num = pd.to_numeric(df_wspr_f_24h[freq_col], errors="coerce")
-        df_wspr_f_24h["freq_mhz"] = np.where(f_num > 1000.0, f_num / 1e6, f_num)
+        freq_col = next((c for c in ["tx_freq", "freq", "frequency"] if c in df_wspr_f_24h.columns), None)
+        if freq_col is not None:
+            f_num = pd.to_numeric(df_wspr_f_24h[freq_col], errors="coerce")
+            freq_mhz = pd.Series(np.where(f_num > 1000.0, f_num / 1e6, f_num), index=df_wspr_f_24h.index)
+            freq_mhz = freq_mhz.where(freq_mhz.between(1.8, 60.0))
+        else:
+            freq_mhz = pd.Series(np.nan, index=df_wspr_f_24h.index, dtype=float)
+
+        if "band" in df_wspr_f_24h.columns:
+            band_num = pd.to_numeric(df_wspr_f_24h["band"], errors="coerce")
+            band_mhz = band_num.map(band_mitten_mhz)
+            freq_mhz = freq_mhz.fillna(band_mhz)
+
+        df_wspr_f_24h["freq_mhz"] = freq_mhz
         df_wspr_f_24h = df_wspr_f_24h.dropna(subset=["t_freq", "freq_mhz"]).copy()
         df_wspr_f_24h = df_wspr_f_24h[df_wspr_f_24h["freq_mhz"].between(1.8, 60.0)].sort_values("t_freq")
 
@@ -2749,7 +2749,7 @@ try:
 
             fig_mf.text(
                 0.01, 0.01,
-                "Quellen: Ionosonde Juliusruh (JR055) via KC2G & WSPR Live (db1.wspr.live, Senden aus DL, höchste funktionierende Spot-Frequenz pro Stunde)",
+                "Quellen: Ionosonde Juliusruh (JR055) via KC2G & WSPR Live (wspr_dl_24h.json / db1.wspr.live, Senden aus DL, höchste Frequenz pro Stunde)",
                 fontsize=7.8, color="#555555"
             )
             plt.tight_layout(rect=[0, 0.03, 1, 1])
@@ -2761,7 +2761,7 @@ try:
                 '<div class="card-head"><h2>Tagesverlauf (24h): MUF(3000) vs. höchste WSPR-Frequenzen</h2><a href="#top">&uarr; Nach oben</a></div>'
                 + _info_details_html(
                     "Direkter Vergleich in MHz im selben 24h-Fenster: MUF(3000)F₂ über Juliusruh im Verhältnis zur jeweils höchsten Frequenz, auf der WSPR-Verbindungen aus DL erfolgreich gemeldet wurden.",
-                    "Juliusruh-MUF-Verlauf (<code>JR055</code>) sowie 24h-WSPR-Frequenzen aus DL aus <code>wspr_dl_24h.json</code> bzw. <code>db1.wspr.live</code>.",
+                    "Juliusruh-MUF-Verlauf (<code>JR055</code>) sowie 24h-WSPR-Frequenzen aus DL aus der gemeinsamen Cache-Datei <code>wspr_dl_24h.json</code> (mit Fallback auf Band-Mittenfrequenzen).",
                     "Alle gültigen WSPR-Spots aus DL im 24h-Zeitraum von Juliusruh werden in 1h-Blöcke unterteilt; pro Stunde wird die höchste Frequenz (<code>max_freq_mhz</code>) ermittelt."
                 ) +
                 '<div style="display:flex;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.8rem;">'
