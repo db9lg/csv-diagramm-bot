@@ -14,6 +14,18 @@ from zoneinfo import ZoneInfo
 from datetime import timedelta
 
 
+def _info_details_html(sieht, herkunft, berechnung, titel="Beschreibung, Datenherkunft &amp; Berechnung"):
+    return (
+        '<details class="diagramm-info">'
+        f'<summary>{titel}</summary>'
+        '<div class="diagramm-info-inhalt">'
+        f'<p><strong>Was man sieht:</strong> {sieht}</p>'
+        f'<p><strong>Datenherkunft:</strong> {herkunft}</p>'
+        f'<p><strong>Berechnung:</strong> {berechnung}</p>'
+        '</div></details>'
+    )
+
+
 def _lese_shp_linien_in_box(shp_pfad, lon_min, lon_max, lat_min, lat_max):
     """Liest Polygone/Linien aus einer ESRI-.shp-Datei ohne externe GIS-Pakete."""
     if not shp_pfad:
@@ -1427,6 +1439,11 @@ try:
         ionosonden_block_html = (
             '<div id="europa-sonden" class="card">'
             '<div class="card-head"><h2>Europäische Ionosonden – Live-MUF(3000), 24h- &amp; 7d-Verlauf &amp; Europa-Karte</h2><a href="#top">&uarr; Nach oben</a></div>'
+            + _info_details_html(
+                "Oben aktuelle Einzelwerte (MUF(3000) und f₀F₂) ausgewählter europäischer Stationen; darunter der 24h- und 7d-Verlauf von MUF(3000)F₂ (3.000 km Sprungdistanz) und f₀F₂ (Steilstrahlung/NVIS) für Juliusruh inkl. Bandlinien und F₂-Tageslichtzone sowie die flächige Europa-MUFD-Karte.",
+                "Live-Messdaten aus <code>ionosonden.json</code> (KC2G / GIRO / INGV / WWROF, u. a. Juliusruh JR055 / IAP Kühlungsborn) kombiniert mit der lokalen Verlaufsdatei <code>ionosonden_verlauf.csv</code>; Kartenumrisse aus Natural-Earth-Shapefile oder schematischen Polygonen.",
+                "Plausibilitätsfilterung (f₀F₂ 1–16 MHz, MUF 2–50 MHz), Umrechnung in Ortszeit (<code>Europe/Berlin</code>) und Deduplizierung über 7 Tage. Die F₂-Höhe wird über den M-Faktor (<code>1490 / M − 176 km</code>, begrenzt auf 230–390 km) abgeschätzt; Sonnen- und F₂-Höhenzeiten werden astronomisch berechnet. Die Europa-Karte interpoliert gültige Stationswerte per Inverse Distance Weighting (IDW) auf ein 220×180-Raster."
+            ) +
             '<div style="display: flex; flex-wrap: wrap; gap: 0.75rem;">'
             + "".join(karten_sonden) +
             '</div>' + juliusruh_card_html + juliusruh_7d_html + europa_mufd_card_html + '</div>'
@@ -1508,6 +1525,11 @@ try:
         skip_rechner_html = (
             '<div id="skip-rechner" class="card">'
             '<div class="card-head"><h2>Live-Sprungdistanz &amp; Tote Zone (Mitteleuropa)</h2><a href="#top">&uarr; Nach oben</a></div>'
+            + _info_details_html(
+                "Tabellarische Übersicht für 10m bis 40m mit Bandstatus, geschätzter Toter Zone (Skip-Distanz) und erreichbaren Zielregionen ab Deutschland.",
+                "Aktuelle Messwerte der mitteleuropäischen Ionosonden Juliusruh (JR055), Průhonice (PQ052), Dourbes (DB049) und Chilton (RL052) aus <code>ionosonden.json</code>.",
+                "Aus den Mittelwerten von f₀F₂ und MUF(3000) wird der M-Faktor (<code>MUF / f₀F₂</code>) sowie die effektive F₂-Reflexionshöhe (<code>1490 / M − 176 km</code>) bestimmt. Liegt die Bandfrequenz unter f₀F₂, besteht keine Tote Zone (NVIS); zwischen f₀F₂ und 1,05 × MUF ergibt sich die Skip-Distanz aus dem Sekansgesetz (<code>2 · h_F2 · tan(arccos(f₀F₂ / f))</code>)."
+            ) +
             f'<p style="margin-top:0;margin-bottom:0.8rem;font-size:0.88rem;color:#555;">'
             f'Berechnet aus aktuellen Ionosonden-Mittelwerten (Mitteleuropa): <strong>f₀F₂ = {fof2_ref:.1f} MHz</strong> | '
             f'<strong>MUF(3000) = {muf_ref:.1f} MHz</strong> | M-Faktor = {m_faktor:.2f} (F₂-Höhe ca. {h_f2:.0f} km)</p>'
@@ -1798,6 +1820,11 @@ try:
             wspr_radar_html = (
                 '<div id="wspr-radar" class="card">'
                 '<div class="card-head"><h2>WSPR-Ausbreitungsrad ab Deutschland (Senden aus DL, letzte 1h)</h2><a href="#top">&uarr; Nach oben</a></div>'
+                + _info_details_html(
+                    "Ein Polardiagramm mit zwölf 30°-Richtungssektoren (0° = Nordsektor 345°–15°, im Uhrzeigersinn) und 500-km-Entfernungsringen bis 4.000 km. Jeder Sektor zeigt das höchste aktive Band farblich und die Anzahl der Empfangsberichte als Zahl; rechts stehen Legende und eine sortierte Bandtabelle (Min, Median, Max, n).",
+                    "WSPR-Empfangsberichte der letzten Stunde aus <code>wspr_dl.json</code> oder live von WSPR Live (<code>db1.wspr.live</code>, Tabelle <code>wspr.rx</code>) für deutsche Sender (<code>DA</code>–<code>DR</code> im Bereich 47,2°–55,1°N, 5,8°–15,1°E).",
+                    "Die Spots werden auf bekannte Bänder gemappt und für das Rad auf Distanzen unter 4.000 km gefiltert. Jede 30°×500-km-Zelle erhält die Farbe des höchsten dort empfangenen Bandes sowie eine Deckkraft proportional zu <code>log(1 + Spotzahl)</code>; die Tabelle sortiert nach Maximaldistanz, Median und Spotzahl."
+                ) +
                 f'<p style="margin-top:0;margin-bottom:0.8rem;font-size:0.88rem;color:#555;">'
                 f'<strong>Senden aus DL (wo werden wir gehört):</strong> {len(df_wspr)} Empfangsberichte deutscher WSPR-Sender '
                 f'der letzten Stunde (Stand: {stand_wspr_de}) in 12 Richtungssektoren (0° = Mitte Nord-Sektor 345°–15°) und 500-km-Entfernungsringen.</p>'
@@ -1901,6 +1928,11 @@ try:
                 wspr_karte_html = (
                     '<div id="wspr-karte" class="card">'
                     '<div class="card-head"><h2>WSPR-Karte: Wo deutsche Stationen gehört werden (Senden aus DL, letzte 1h)</h2><a href="#top">&uarr; Nach oben</a></div>'
+                    + _info_details_html(
+                        "Weltkarte (-180° bis 180° Länge, -60° bis 80° Breite) mit den geografischen Empfangsorten deutscher WSPR-Aussendungen der letzten Stunde, farblich nach Band unterschieden und mit Verbindungslinien zum Referenzpunkt in Deutschland (10,4°E, 51,1°N).",
+                        "Dieselbe 1h-WSPR-Datengrundlage aus <code>wspr_dl.json</code> bzw. <code>db1.wspr.live</code> (inklusive Empfängerkoordinaten <code>rx_lat</code>, <code>rx_lon</code>) sowie Natural-Earth- oder schematische Kartenumrisse.",
+                        "Ungültige oder außerhalb des Kartenbereichs liegende Koordinaten (inkl. 0°/0°) werden herausgefiltert; Verbindungslinien werden gezeichnet, sofern der Längengradabstand zu Deutschland unter 160° liegt."
+                    ) +
                     f'<p style="margin-top:0;margin-bottom:0.8rem;font-size:0.88rem;color:#555;">'
                     f'<strong>Senden aus DL (wo werden wir gehört):</strong> Geografische Verteilung der {len(df_rx_map)} Empfangsberichte '
                     f'deutscher WSPR-Sender aus der letzten Stunde (Stand: {stand_wk_de}).</p>'
@@ -2079,6 +2111,11 @@ try:
     topband_160m_html = (
         '<div id="topband-160m" class="card">'
         '<div class="card-head"><h2>160m-Spezial: WSPR-Ausbreitung (24h, Senden aus DL), D-Schicht-Dämpfung &amp; Greyline</h2><a href="#top">&uarr; Nach oben</a></div>'
+        + _info_details_html(
+            "Drei Statusboxen für D-Schicht-Dämpfung, Geomagnetik und Greyline-Fenster (±45 min um Sonnenauf- und -untergang), darunter Kennzahlen und zwei Teilgrafiken: links ein Polardiagramm (Azimut und Distanz, farbkodiert nach SNR) und rechts der 24h-SNR-Verlauf in Ortszeit mit schattierten Nacht-/Dämmerungsphasen.",
+            "160m-WSPR-Spots (<code>band = 1</code>) der letzten 24 Stunden aus <code>wspr_160m_24h.json</code> bzw. <code>db1.wspr.live</code> (TX in DL), kombiniert mit Röntgenfluss, Ap/Kp und Bz aus NOAA SWPC / GFZ.",
+            "Sonnenauf- und -untergangszeiten werden astronomisch für Deutschland (51,1°N, 10,4°E) berechnet und auf ±45 min als Greyline-Fenster erweitert. D-Schicht-Dämpfung und Geomagnetik-Bewertung ergeben sich aus Schwellenwerten für Röntgenfluss, Ap, Kp, Bz sowie Tages-/Nachtzeit; der Polarradius skaliert dynamisch auf 4.000 bis 12.000 km."
+        ) +
         '<div style="display:flex;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.8rem;">'
         f'<div style="flex:1 1 250px;background:{daempfung_bg};color:{daempfung_fg};padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
         f'<strong>D-Schicht-Dämpfung:</strong> {daempfung_lbl}</div>'
@@ -2324,6 +2361,11 @@ try:
     sporadic_e_html = (
         '<div id="sporadic-e" class="card">'
         '<div class="card-head"><h2>Sporadic-E (Es) Früherkennung – WSPR (10m/6m Kurz-Skips) &amp; Ionosonden (foEs)</h2><a href="#top">&uarr; Nach oben</a></div>'
+        + _info_details_html(
+            "Drei Statusboxen (Es-Status Europa/DL, WSPR-Kurz-Skip-Zahlen auf 6m/10m und höchste Ionosonden-foEs-Werte), darunter links ein Polardiagramm (600–2.300 km), rechts ein Streudiagramm (Sprungdistanz vs. SNR mit markierter Single-Hop-Zone 800–2.200 km) sowie eine Tabelle der bis zu 50 weitesten Spots.",
+            "WSPR-Spots auf 6m und 10m (<code>band IN (28, 50)</code>, 600–2.300 km, TX oder RX in DL, letzte 1h) aus <code>wspr_es_1h.json</code> bzw. <code>db1.wspr.live</code> sowie europäische <code>foEs</code>-Messwerte aus <code>ionosonden.json</code>.",
+            "Liegt die F₂-Referenz-MUF bei mindestens 26,0 MHz, werden 10m-Spots ausgeblendet, um reguläre F₂-Ausbreitung von Sporadic-E zu trennen. Der Es-Status kombiniert 6m-/10m-Kurz-Skip-Zahlen mit europäischen foEs-Werten ≥ 6,5 MHz; die Tabelle listet die 50 weitesten erkannten Spots absteigend nach Distanz."
+        ) +
         '<div style="display:flex;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.6rem;">'
         f'<div style="flex:1 1 240px;background:{es_status_bg};color:{es_status_fg};padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
         f'<strong>Es-Status (Europa / DL):</strong> {es_status_lbl}</div>'
@@ -2604,6 +2646,11 @@ try:
             muf_vs_wspr_html = (
                 '<div id="muf-vs-wspr" class="card">'
                 '<div class="card-head"><h2>Tagesverlauf (24h): MUF(3000) vs. höchste WSPR-Frequenzen</h2><a href="#top">&uarr; Nach oben</a></div>'
+                + _info_details_html(
+                    "24-Stunden-Vergleich zwischen der gemessenen MUF(3000)F₂ über Juliusruh und den höchsten tatsächlich genutzten WSPR-Frequenzen (1h-Maximum als Stufenlinie/Punkte sowie 90-%-Perzentil) ab Deutschland, inklusive Bandlinien und markierten Bereichen oberhalb/unterhalb der MUF.",
+                    "Juliusruh-Verlaufsdaten (<code>JR055</code>) und 24h-WSPR-Empfangsberichte (Senden aus DL) aus <code>wspr_dl_24h.json</code> bzw. <code>db1.wspr.live</code>.",
+                    "WSPR-Bänder werden auf ihre Mittenfrequenzen in MHz abgebildet, in 1-Stunden-Fenstern nach Maximum, 90-%-Perzentil und Spotzahl aggregiert und mit linear interpolierten MUF-Werten (<code>np.interp</code>) verglichen."
+                ) +
                 '<div style="display:flex;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.8rem;">'
                 f'<div style="flex:1 1 200px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
                 f'<strong>Aktuelle MUF(3000):</strong> {akt_muf_val:.1f} MHz</div>'
@@ -2783,6 +2830,11 @@ try:
             muf_vs_wspr_dist_html = (
                 '<div id="muf-vs-wspr-distanz" class="card">'
                 '<div class="card-head"><h2>Tagesverlauf (24h): MUF(3000) vs. größte WSPR-Distanz</h2><a href="#top">&uarr; Nach oben</a></div>'
+                + _info_details_html(
+                    "Doppelachsen-Diagramm über 24 Stunden: links der Verlauf von MUF(3000)F₂ (Juliusruh) in MHz und rechts die größte erzielte WSPR-Sprung- bzw. Gesamtdistanz pro Stunde (Senden aus DL) in km als Säulen und Linie.",
+                    "Juliusruh-MUF-Verlauf (<code>JR055</code>) sowie 24h-WSPR-Distanzen (50–25.000 km) aus <code>wspr_dl_24h.json</code> bzw. <code>db1.wspr.live</code>.",
+                    "Alle gültigen WSPR-Spots im 24h-Fenster von Juliusruh werden stündlich gruppiert und jeweils auf ihre maximale Distanz (<code>max_km</code>) und Spotanzahl ausgewertet."
+                ) +
                 '<div style="display:flex;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.8rem;">'
                 f'<div style="flex:1 1 200px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
                 f'<strong>Aktuelle MUF(3000):</strong> {akt_muf_d:.1f} MHz</div>'
@@ -2820,7 +2872,7 @@ html_teile = [
     '.card-head{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #eef2f6;padding-bottom:.55rem;margin-bottom:.9rem}',
     '.card-head h2{margin:0;font-size:1.15rem;color:#1f4e78}',
     '.card-head a{color:#1f4e78;text-decoration:none;font-size:.85rem;font-weight:500;white-space:nowrap;margin-left:1rem}',
-    '.card img{max-width:100%;height:auto;display:block;margin:0 auto}footer{font-size:.85rem;color:#666;text-align:center;margin-top:2rem}</style></head><body id="top">',
+    '.card img{max-width:100%;height:auto;display:block;margin:0 auto}details.diagramm-info{background:#f8fbff;border:1px solid #d5e3f2;border-radius:6px;margin-bottom:.9rem}details.diagramm-info>summary{cursor:pointer;list-style:none;padding:.45rem .75rem;font-size:.86rem;font-weight:600;color:#1f4e78;user-select:none}details.diagramm-info>summary::-webkit-details-marker{display:none}details.diagramm-info>summary::before{content:"▸ ";font-weight:bold}details.diagramm-info[open]>summary::before{content:"▾ "}details.diagramm-info[open]>summary{border-bottom:1px solid #dce8f5}.diagramm-info-inhalt{padding:.65rem .85rem;font-size:.86rem;line-height:1.45;color:#333}.diagramm-info-inhalt p{margin:0 0 .45rem 0}.diagramm-info-inhalt p:last-child{margin-bottom:0}footer{font-size:.85rem;color:#666;text-align:center;margin-top:2rem}</style></head><body id="top">',
     '<h1>HF-Ausbreitung, Ionosphäre &amp; Weltraumwetter</h1>',
     '<p class="subtitle">Live-Ionosonden, Sprungdistanz, WSPR-Ausbreitung ab DL, Solar Flux (F10.7) &amp; Sonnenwind</p>',
     '<div class="status-bar">',
@@ -2860,15 +2912,69 @@ html_teile = [
     globals().get("sporadic_e_html", ""),
     globals().get("muf_vs_wspr_html", ""),
     globals().get("muf_vs_wspr_dist_html", ""),
-    '<div id="f107-30d" class="card"><div class="card-head"><h2>1. Solar Flux Index F10.7 – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="sfu_30tage.png" alt="Solar Flux F10.7 der letzten 30 Tage"></div>',
-    '<div id="weltraum-30d" class="card"><div class="card-head"><h2>2. Sonnenfleckenzahl (SN) &amp; Ap-Index – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="weltraumwetter_30tage.png" alt="Sonnenfleckenzahl und Geomagnetischer Ap-Index der letzten 30 Tage"></div>',
-    '<div id="kp-30d" class="card"><div class="card-head"><h2>3. Planetarer Kp-Index (3-Stunden-Intervalle, 30 Tage)</h2><a href="#top">&uarr; Nach oben</a></div><img src="kp_index_30tage.png" alt="Planetarer Kp-Index der letzten 30 Tage"></div>',
-    '<div id="flares-7d" class="card"><div class="card-head"><h2>4. Solar Flares / GOES Röntgenfluss – Letzte 7 Tage</h2><a href="#top">&uarr; Nach oben</a></div><img src="solar_flares_7tage.png" alt="Solar Flares und GOES Röntgenfluss der letzten 7 Tage"></div>',
-    '<div id="sonnenwind-24h" class="card"><div class="card-head"><h2>5. Sonnenwind &amp; Magnetfeld Bz (L1-Frühwarnung, 24h)</h2><a href="#top">&uarr; Nach oben</a></div><img src="sonnenwind_24h.png" alt="DSCOVR Sonnenwind und Bz der letzten 24 Stunden"></div>',
-    '<div id="gesamt-2024" class="card"><div class="card-head"><h2>6. Gesamtauswertung Solar Flux F10.7 ab 2024</h2><a href="#top">&uarr; Nach oben</a></div><img src="sfu_gesamt_auswertung.png" alt="Solar Flux F10.7 Gesamtauswertung seit 01.01.2024"></div>',
-    '<div id="zyklen-1947" class="card"><div class="card-head"><h2>7. Historische Sonnenzyklen 18 bis 25 (seit 1947)</h2><a href="#top">&uarr; Nach oben</a></div><img src="sfu_zyklen_1947.png" alt="Historischer Solar Flux F10.7 seit 1947"></div>',
-    '<div id="k9la-vergleich" class="card"><div class="card-head"><h2>8. K9LA-Zyklusvergleich (Zyklus 25 vs. Zyklus 23 &amp; 24)</h2><a href="#top">&uarr; Nach oben</a></div><img src="k9la_zyklus_vergleich.png" alt="K9LA Zyklusvergleich"></div>',
-    '<div id="k9la-stoerungen" class="card"><div class="card-head"><h2>9. K9LA-Analyse: Zyklus 25 &amp; Geomagnetische Störtage</h2><a href="#top">&uarr; Nach oben</a></div><img src="k9la_zyklus_stoerungen.png" alt="K9LA Zyklus 25 und Störtage"></div>',
+    '<div id="f107-30d" class="card"><div class="card-head"><h2>1. Solar Flux Index F10.7 – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div>'
+    + _info_details_html(
+        'Täglicher Verlauf des solaren Radioflusses F10.7 [sfu] bei 2.800 MHz (10,7 cm Wellenlänge) über die letzten 30 Tage als Maß für die solare EUV-Ionisierung der F₂-Schicht.',
+        'Tageswerte des BKG Geodätischen Observatoriums Wettzell (<code>clt_f107_nf_final.txt</code>), für die allerjüngsten Tage ergänzt durch GFZ Potsdam / Penticton (<code>gfz_since_1932.txt</code>).',
+        'Aus den Wettzell-Daten wird pro Tag bevorzugt der 12-Uhr-UTC-Stundenwert und sonst das Tagesmittel aller Stunden gebildet; anschließend wird das 30-Tage-Fenster ab dem letzten verfügbaren Datum geplottet.'
+    ) +
+    '<img src="sfu_30tage.png" alt="Solar Flux F10.7 der letzten 30 Tage"></div>',
+    '<div id="weltraum-30d" class="card"><div class="card-head"><h2>2. Sonnenfleckenzahl (SN) &amp; Ap-Index – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div>'
+    + _info_details_html(
+        'Zwei gekoppelte 30-Tage-Zeitreihen: oben die tägliche internationale Sonnenfleckenzahl (SN), unten der tägliche geomagnetische Ap-Index als farbkodierte Balken (grün &lt; 15 ruhig, orange 15–29 unruhig, rot &ge; 30 Sturm).',
+        'GFZ Potsdam / SILSO (<code>gfz_since_1932.txt</code>).',
+        'Aus der historischen Tagesreihe ab 1947 werden gültige Einträge (<code>SN &ge; 0</code>, <code>Ap &ge; 0</code>) gefiltert und die letzten 30 Tage bis zum jüngsten Datensatz dargestellt.'
+    ) +
+    '<img src="weltraumwetter_30tage.png" alt="Sonnenfleckenzahl und Geomagnetischer Ap-Index der letzten 30 Tage"></div>',
+    '<div id="kp-30d" class="card"><div class="card-head"><h2>3. Planetarer Kp-Index (3-Stunden-Intervalle, 30 Tage)</h2><a href="#top">&uarr; Nach oben</a></div>'
+    + _info_details_html(
+        'Hochaufgelöster Verlauf der geomagnetischen Unruhe über 30 Tage in 3-Stunden-Schritten (0–9), farbkodiert nach Aktivitätsstufe mit Schwellenlinien bei Kp 4 (unruhig), Kp 5 (G1-Sturm) und Kp 7 (G3-Sturm).',
+        'GFZ Potsdam (<code>gfz_since_1932.txt</code>).',
+        'Aus den Tageszeilen werden jeweils alle acht 3-Stunden-Kp-Intervalle (00:00 bis 21:00 UTC) einzeln extrahiert, zeitlich sortiert und auf die letzten 30 Tage zugeschnitten.'
+    ) +
+    '<img src="kp_index_30tage.png" alt="Planetarer Kp-Index der letzten 30 Tage"></div>',
+    '<div id="flares-7d" class="card"><div class="card-head"><h2>4. Solar Flares / GOES Röntgenfluss – Letzte 7 Tage</h2><a href="#top">&uarr; Nach oben</a></div>'
+    + _info_details_html(
+        'Logarithmischer Verlauf des solaren Röntgenflusses (0,1–0,8 nm) über die letzten 7 Tage vor farblich hinterlegten Flare-Klassen (A/B, C, M, X) inkl. Markierung des 7-Tage-Maximums (Indikator für plötzliche Kurzwellen-Blackouts).',
+        'NOAA SWPC GOES-Röntgendaten (<code>xrays_7d.json</code>).',
+        'Gefiltert auf den Energiekanal <code>0.1-0.8nm</code> mit positiven Flusswerten, sortiert nach UTC-Zeitstempel und auf einer logarithmischen Achse (10⁻⁸ bis 2·10⁻³ W/m²) dargestellt; die Flare-Klasse wird direkt aus dem Spitzenfluss abgeleitet.'
+    ) +
+    '<img src="solar_flares_7tage.png" alt="Solar Flares und GOES Röntgenfluss der letzten 7 Tage"></div>',
+    '<div id="sonnenwind-24h" class="card"><div class="card-head"><h2>5. Sonnenwind &amp; Magnetfeld Bz (L1-Frühwarnung, 24h)</h2><a href="#top">&uarr; Nach oben</a></div>'
+    + _info_details_html(
+        'Zwei 24-Stunden-Verläufe in Ortszeit (<code>Europe/Berlin</code>): oben die Sonnenwind-Geschwindigkeit [km/s] mit Richtlinie bei 500 km/s, unten die Nord-Süd-Komponente Bz [nT] des interplanetaren Magnetfelds (grün = Nord, rot = Süd, Schwelle bei −7 nT).',
+        'NOAA SWPC / DSCOVR-Satellit am Lagrange-Punkt L1 (<code>solarwind_plasma.json</code> und <code>solarwind_mag.json</code>).',
+        'Aktive Messpunkte mit gültigen Werten für <code>proton_speed</code> und <code>bz_gsm</code> werden in Ortszeit umgerechnet; die aktuellen Statusanzeigen bilden den Mittelwert der jeweils letzten drei Messwerte.'
+    ) +
+    '<img src="sonnenwind_24h.png" alt="DSCOVR Sonnenwind und Bz der letzten 24 Stunden"></div>',
+    '<div id="gesamt-2024" class="card"><div class="card-head"><h2>6. Gesamtauswertung Solar Flux F10.7 ab 2024</h2><a href="#top">&uarr; Nach oben</a></div>'
+    + _info_details_html(
+        'Dreiteilige Übersicht seit 01.01.2024: oben Tageswerte von F10.7 samt 27-Tage-Mittel (Sonnenrotation) und 81-Tage-Mittel (F10.7A), unten links Monatsdurchschnitte als Balken und unten rechts Jahres-Boxplots mit Median und Jahresmittel.',
+        'Kombinierte Tagesreihe aus BKG Wettzell (<code>clt_f107_nf_final.txt</code>) und GFZ Potsdam (<code>gfz_since_1932.txt</code>).',
+        'Rollierende Mittelwerte über 27 Tage (<code>min_periods=10</code>) und 81 Tage (<code>min_periods=20</code>) sowie monatliche und jährliche Aggregationen der Tageswerte ab 2024.'
+    ) +
+    '<img src="sfu_gesamt_auswertung.png" alt="Solar Flux F10.7 Gesamtauswertung seit 01.01.2024"></div>',
+    '<div id="zyklen-1947" class="card"><div class="card-head"><h2>7. Historische Sonnenzyklen 18 bis 25 (seit 1947)</h2><a href="#top">&uarr; Nach oben</a></div>'
+    + _info_details_html(
+        'Langzeitverlauf des Solar Flux Index F10.7 seit 1947 über acht Sonnenzyklen (Zyklus 18 bis 25) als 81-Tage-Mittel (F10.7A) und 365-Tage-Mittel zur Einordnung der aktuellen Zyklusstärke.',
+        'GFZ Potsdam / DRAO Ottawa &amp; Penticton (<code>gfz_since_1932.txt</code>), zusammengeführt mit den Wettzell-Tageswerten.',
+        'Doppelte Tagesdaten werden gemittelt und anschließend zentriert über 81 Tage (<code>min_periods=30</code>) sowie 365 Tage (<code>min_periods=150</code>) geglättet.'
+    ) +
+    '<img src="sfu_zyklen_1947.png" alt="Historischer Solar Flux F10.7 seit 1947"></div>',
+    '<div id="k9la-vergleich" class="card"><div class="card-head"><h2>8. K9LA-Zyklusvergleich (Zyklus 25 vs. Zyklus 23 &amp; 24)</h2><a href="#top">&uarr; Nach oben</a></div>'
+    + _info_details_html(
+        'Überlagerter Vergleich von Sonnenzyklus 25 (ab Dez 2019) mit Zyklus 23 (ab Mai 1996) und Zyklus 24 (ab Dez 2008) über jeweils 96 Monate ab Zyklusminimum, inkl. Richtlinien für 15m (&ge; 95 sfu) und 10m (&ge; 130 sfu).',
+        'Monatsmittel aus GFZ Potsdam und BKG Wettzell, Methodik nach Carl Luetzelschwab (K9LA).',
+        'Tageswerte werden zu Monatsmitteln zusammengefasst und mit einem zentrierten 13-Monats-Mittel (<code>window=13, min_periods=7, center=True</code>) geglättet; die x-Achse zählt die Monate seit dem jeweiligen Zyklusbeginn.'
+    ) +
+    '<img src="k9la_zyklus_vergleich.png" alt="K9LA Zyklusvergleich"></div>',
+    '<div id="k9la-stoerungen" class="card"><div class="card-head"><h2>9. K9LA-Analyse: Zyklus 25 &amp; Geomagnetische Störtage</h2><a href="#top">&uarr; Nach oben</a></div>'
+    + _info_details_html(
+        'Gegenüberstellung von geglättetem Solar Flux (13-Monats-Mittel, linke Achse) und der monatlichen Anzahl geomagnetisch gestörter Tage (<code>Ap &ge; 15</code>, rechte Achse) im Verlauf von Sonnenzyklus 25.',
+        'F10.7-Reihe von Zyklus 25 (GFZ / Wettzell) und tägliche Ap-Werte ab Dezember 2019 aus <code>gfz_since_1932.txt</code> (GFZ Potsdam).',
+        'Pro Kalendermonat wird gezählt, an wie vielen Tagen <code>Ap &ge; 15</code> auftrat, und zusammen mit dem 13-Monats-Mittel von F10.7 aufgetragen (macht u. a. koronale Hochgeschwindigkeitsströme in der abklingenden Zyklusphase sichtbar).'
+    ) +
+    '<img src="k9la_zyklus_stoerungen.png" alt="K9LA Zyklus 25 und Störtage"></div>',
     '<footer>Quellen: BKG Geodätisches Observatorium Wettzell (WESIS F10.7), GFZ Potsdam, DRAO Ottawa/Penticton &amp; SILSO, NOAA SWPC (GOES Röntgenfluss &amp; DSCOVR Sonnenwind L1), Ionosonden via KC2G (Juliusruh JR055 / IAP Kühlungsborn, Dourbes DB049 u. a.; GIRO / INGV / WWROF), WSPR Live (db1.wspr.live) sowie Natural Earth / schematische Kartenumrisse &bull; Zyklusvergleich nach K9LA &bull; Skript- &amp; Diagramm-Entwicklung sowie ionosphärische Einordnung unterstützt durch Gemini (KI)</footer>',
     '</body></html>'
 ]
