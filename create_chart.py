@@ -3035,6 +3035,7 @@ html_teile = [
     '<a href="#topband-160m">160m WSPR &amp; Greyline</a>',
     '<a href="#sporadic-e">Sporadic-E (Es)</a>',
     '<a href="#muf-vs-wspr">MUF vs. WSPR</a>',
+    '<a href="#muf-vs-wspr-frequenz">MUF vs. Freq (DL)</a>',
     '<a href="#muf-vs-wspr-distanz">MUF vs. Distanz</a>',
     '<a href="#f107-30d">F10.7 (30 Tage)</a>',
     '<a href="#weltraum-30d">SN &amp; Ap (30 Tage)</a>',
@@ -3054,6 +3055,7 @@ html_teile = [
     globals().get("topband_160m_html", ""),
     globals().get("sporadic_e_html", ""),
     globals().get("muf_vs_wspr_html", ""),
+    globals().get("muf_vs_wspr_freq_html", ""),
     globals().get("muf_vs_wspr_dist_html", ""),
     '<div id="f107-30d" class="card"><div class="card-head"><h2>1. Solar Flux Index F10.7 – Letzte 30 Tage</h2><a href="#top">&uarr; Nach oben</a></div>'
     + _info_details_html(
