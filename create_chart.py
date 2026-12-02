@@ -2561,60 +2561,6 @@ for band_name, (st_tag, bg_tag, txt_tag), (st_nacht, bg_nacht, txt_nacht) in bae
         f'</div></div>'
     )
 
-# EINMAL-DOWNLOAD FÜR 24H-WSPR-DATEN (DL) -> wspr_dl_24h.json (MIT 15-MIN-CACHE)
-wspr_24h_pfad = "wspr_dl_24h.json"
-cache_sekunden = 900  # 15 Minuten Cache
-soll_laden = (
-    not os.path.exists(wspr_24h_pfad)
-    or os.path.getsize(wspr_24h_pfad) <= 10
-    or (time.time() - os.path.getmtime(wspr_24h_pfad)) > cache_sekunden
-)
-
-if soll_laden:
-    sql_wspr_all_24h = """
-    SELECT
-        time,
-        band,
-        tx_sign,
-        rx_sign,
-        tx_freq,
-        distance,
-        azimuth,
-        snr
-    FROM wspr.rx
-    WHERE time >= now() - INTERVAL 24 HOUR
-      AND substring(tx_sign, 1, 2) IN (
-          'DA','DB','DC','DD','DE','DF','DG','DH','DJ',
-          'DK','DL','DM','DN','DO','DP','DQ','DR'
-      )
-      AND tx_lat BETWEEN 47.2 AND 55.1
-      AND tx_lon BETWEEN 5.8 AND 15.1
-      AND distance BETWEEN 50 AND 20000
-    ORDER BY time DESC
-    LIMIT 25000
-    FORMAT JSONEachRow
-    """.strip()
-
-    try:
-        req = urllib.request.Request(
-            "https://db1.wspr.live/",
-            data=sql_wspr_all_24h.encode("utf-8"),
-            headers={
-                "User-Agent": "Mozilla/5.0",
-                "Content-Type": "text/plain; charset=utf-8",
-            },
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=25) as resp:
-            rohdaten = resp.read().decode("utf-8")
-
-        if rohdaten.strip():
-            with open(wspr_24h_pfad, "w", encoding="utf-8") as f_out:
-                f_out.write(rohdaten)
-            print("WSPR 24h-Daten (DL) einmalig aktualisiert und in wspr_dl_24h.json gespeichert.")
-    except Exception as e_dl24:
-        print("Hinweis WSPR-24h-Download:", e_dl24)
-
 # 3h. TAGESVERLAUF (24H): MUF(3000) VS. GRÖSSTE WSPR-DISTANZ
 muf_vs_wspr_dist_html = ""
 try:
