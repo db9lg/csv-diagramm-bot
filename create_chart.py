@@ -3204,7 +3204,7 @@ html_teile = [
     '<a href="#k9la-stoerungen">K9LA Störtage</a>',
     '</nav>',
     globals().get("info_box_liste_html", ""),
-    globals().get("versions_box_html, ""),
+    globals().get("versions_box_html", ""),
     f'<div id="baender" class="band-grid">{band_karten_html}</div>',
     f'<div id="baender" class="band-grid">{band_karten_html}</div>',
     globals().get("ionosonden_block_html", ""),
