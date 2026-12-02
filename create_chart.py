@@ -3154,7 +3154,7 @@ jetzt_de = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M U
 
 info_box_eintraege = [
     '<li><strong>Aktueller Hinweis:</strong> Die MUF(3000) gegen WSPR-Auswertungen sind aktuell deaktiviert, die haben einen Fehler ...</li>',
-    # '<li><strong>Ausgeblendeter Punkt:</strong> Mit # am Zeilenanfang leicht deaktivierbar.</li>',
+    '<li><strong>Aktueller Hinweis:</strong> Korrelation Bz / Kp mit unteren Bändern (40m / 80m / 160m – 24h) funktioniert noch nicht ...</li>',
 ]
 
 info_box_liste_html = (
