@@ -3099,10 +3099,10 @@ except Exception as e:
 jetzt_de = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M Uhr (%Z)")
 
 info_box_eintraege = [
-    '<li><strong>Aktuelle Hinweise:</strong>',
-    '<ul>Korrelation Bz / Kp mit unteren Bändern (40m / 80m / 160m – 24h) --> funktioniert noch nicht richtig ...</ul>',
-    '<ul>160m-Spezial: WSPR-Ausbreitung (24h, Senden aus DL), D-Schicht-Dämpfung & Greyline --> muss ich noch verstehen ;-)...</ul>',
-    '</li>',
+    '<li><strong>Aktuelle Hinweise:</strong><ul>',
+    '<li>Korrelation Bz / Kp mit unteren Bändern (40m / 80m / 160m – 24h) --> funktioniert noch nicht richtig ...</li>',
+    '<li>160m-Spezial: WSPR-Ausbreitung (24h, Senden aus DL), D-Schicht-Dämpfung & Greyline --> muss ich noch verstehen ;-)...</li>',
+    '<ul></li>',
 ]
 
 info_box_liste_html = (
