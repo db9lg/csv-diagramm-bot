@@ -2892,19 +2892,28 @@ except Exception as e:
 # 3j. KORRELATION BZ / KP MIT UNTEREN BÄNDERN (40m / 80m / 160m – 24H)
 bz_kp_lowbands_html = ""
 try:
-    df_wspr_lb = pd.DataFrame()
-    lb_quelle = "WSPR Live (db1.wspr.live)"
-    lb_cache_pfad = "wspr_lowbands_24h_cache.json"
-    lb_cache_aktuell = (
-        os.path.exists(lb_cache_pfad)
-        and os.path.getsize(lb_cache_pfad) > 10
-        and (time.time() - os.path.getmtime(lb_cache_pfad)) < 900
-    )
+    now_lb_dt = datetime.now(ZoneInfo("Europe/Berlin")).replace(tzinfo=None)
+    t_ende_lb = now_lb_dt
+    if "df_m" in globals() and isinstance(globals()["df_m"], pd.DataFrame) and not globals()["df_m"].empty:
+        t_ende_lb = max(t_ende_lb, pd.to_datetime(globals()["df_m"]["time"], errors="coerce").max())
+    t_start_lb = t_ende_lb - pd.Timedelta(hours=24)
 
-    if lb_cache_aktuell:
-        df_wspr_lb = pd.read_json(lb_cache_pfad, lines=True)
-        lb_quelle = "wspr_lowbands_24h_cache.json (Cache)"
-    else:
+    # WSPR-Daten für 40m (7), 80m (3) und 160m (1) aus allen verfügbaren Quellen sammeln
+    lb_frames = []
+    lb_quellen_genutzt = []
+
+    for pfad_kand in ("wspr_dl_24h.json", "wspr_lowbands_24h_cache.json", "wspr_160m_24h.json", "wspr_dl.json"):
+        if os.path.exists(pfad_kand) and os.path.getsize(pfad_kand) > 10:
+            try:
+                df_k = pd.read_json(pfad_kand, lines=True)
+                if not df_k.empty and {"time", "band", "distance"}.issubset(df_k.columns):
+                    lb_frames.append(df_k[["time", "band", "distance"]].copy())
+                    lb_quellen_genutzt.append(pfad_kand)
+            except Exception:
+                pass
+
+    # Ergänzender GET-Abruf nur für die unteren Bänder (1, 3, 7) über 24h, falls noch keine frischen Daten da sind
+    if not lb_frames:
         sql_lb_24h = """
         SELECT
             time,
@@ -2919,42 +2928,35 @@ try:
           )
           AND tx_lat BETWEEN 47.2 AND 55.1
           AND tx_lon BETWEEN 5.8 AND 15.1
-          AND distance BETWEEN 50 AND 20000
+          AND distance BETWEEN 50 AND 15000
         ORDER BY time DESC
-        LIMIT 12000
+        LIMIT 15000
         FORMAT JSONEachRow
         """.strip()
-
-        url_lb_24h = f"https://db1.wspr.live/?query={quote(sql_lb_24h)}"
-        req_lb = urllib.request.Request(
-            url_lb_24h,
-            headers={
-                "User-Agent": "db9lg-csv-diagramm-bot/1.0",
-                "Accept": "application/json, text/plain, */*",
-            },
-            method="GET",
-        )
         try:
+            url_lb_24h = f"https://db1.wspr.live/?query={quote(sql_lb_24h)}"
+            req_lb = urllib.request.Request(
+                url_lb_24h,
+                headers={
+                    "User-Agent": "db9lg-csv-diagramm-bot/1.0",
+                    "Accept": "application/json, text/plain, */*",
+                },
+                method="GET",
+            )
             with urllib.request.urlopen(req_lb, timeout=25) as resp_lb:
                 roh_lb = resp_lb.read().decode("utf-8")
             if roh_lb.strip():
-                with open(lb_cache_pfad, "w", encoding="utf-8") as f_lb:
-                    f_lb.write(roh_lb)
-                df_wspr_lb = pd.read_json(io.StringIO(roh_lb), lines=True)
-        except Exception as e_lb:
-            print("Hinweis WSPR-Lowbands-24h-Abruf:", e_lb)
-            for fallback_pfad in (lb_cache_pfad, "wspr_dl_24h.json", "wspr_160m_24h.json", "wspr_dl.json"):
-                if os.path.exists(fallback_pfad) and os.path.getsize(fallback_pfad) > 10:
-                    try:
-                        df_tmp = pd.read_json(fallback_pfad, lines=True)
-                        if not df_tmp.empty and {"time", "band", "distance"}.issubset(df_tmp.columns):
-                            df_wspr_lb = df_tmp
-                            lb_quelle = f"{fallback_pfad} (Fallback)"
-                            break
-                    except Exception:
-                        pass
+                df_api_lb = pd.read_json(io.StringIO(roh_lb), lines=True)
+                if not df_api_lb.empty and {"time", "band", "distance"}.issubset(df_api_lb.columns):
+                    lb_frames.append(df_api_lb[["time", "band", "distance"]].copy())
+                    lb_quellen_genutzt.append("db1.wspr.live (GET)")
+        except Exception as e_lb_get:
+            print("Hinweis WSPR-Lowbands-24h-GET:", e_lb_get)
 
-    if not df_wspr_lb.empty and {"time", "band", "distance"}.issubset(df_wspr_lb.columns):
+    df_wspr_lb = pd.concat(lb_frames, ignore_index=True) if lb_frames else pd.DataFrame()
+    lb_quelle = ", ".join(dict.fromkeys(lb_quellen_genutzt)) if lb_quellen_genutzt else "keine WSPR-Daten"
+
+    if not df_wspr_lb.empty:
         df_wspr_lb["t_de"] = (
             pd.to_datetime(df_wspr_lb["time"], utc=True, errors="coerce")
             .dt.tz_convert("Europe/Berlin")
@@ -2964,15 +2966,15 @@ try:
         df_wspr_lb["distance"] = pd.to_numeric(df_wspr_lb["distance"], errors="coerce")
         df_wspr_lb = df_wspr_lb.dropna(subset=["t_de", "band", "distance"]).copy()
         df_wspr_lb = df_wspr_lb[
-            df_wspr_lb["band"].isin([1, 3, 7]) & df_wspr_lb["distance"].between(50, 20000)
-        ].sort_values("t_de")
+            df_wspr_lb["band"].isin([1, 3, 7])
+            & df_wspr_lb["distance"].between(50, 15000)
+            & (df_wspr_lb["t_de"] >= t_start_lb - pd.Timedelta(minutes=30))
+            & (df_wspr_lb["t_de"] <= t_ende_lb + pd.Timedelta(minutes=30))
+        ].drop_duplicates(subset=["t_de", "band", "distance"]).sort_values("t_de")
 
+    df_lb_hourly = pd.DataFrame(columns=["hour_bin", "band", "max_km", "spots", "time_mid"])
     if not df_wspr_lb.empty:
-        t_max_lb = df_wspr_lb["t_de"].max()
-        t_min_lb = t_max_lb - pd.Timedelta(hours=24)
-        df_wspr_lb = df_wspr_lb[df_wspr_lb["t_de"] >= t_min_lb].copy()
         df_wspr_lb["hour_bin"] = df_wspr_lb["t_de"].dt.floor("1h")
-
         df_lb_hourly = (
             df_wspr_lb.groupby(["hour_bin", "band"], as_index=False)
             .agg(max_km=("distance", "max"), spots=("distance", "count"))
@@ -2980,36 +2982,45 @@ try:
         )
         df_lb_hourly["time_mid"] = df_lb_hourly["hour_bin"] + pd.Timedelta(minutes=30)
 
-        # Bz (24h, Ortszeit) aus df_m übernehmen
-        df_bz_24 = pd.DataFrame()
-        if "df_m" in globals() and isinstance(globals()["df_m"], pd.DataFrame) and not globals()["df_m"].empty:
-            df_bz_24 = globals()["df_m"][
-                (globals()["df_m"]["time"] >= t_min_lb) & (globals()["df_m"]["time"] <= t_max_lb)
-            ].copy()
+    # Bz (24h, Ortszeit) aus df_m übernehmen
+    df_bz_24 = pd.DataFrame()
+    if "df_m" in globals() and isinstance(globals()["df_m"], pd.DataFrame) and not globals()["df_m"].empty:
+        df_bz_24 = globals()["df_m"][
+            (globals()["df_m"]["time"] >= t_start_lb) & (globals()["df_m"]["time"] <= t_ende_lb)
+        ].sort_values("time").copy()
 
-        # Kp (3h-Intervalle, Ortszeit) aus df_kp übernehmen
-        df_kp_24 = pd.DataFrame()
-        if "df_kp" in globals() and isinstance(globals()["df_kp"], pd.DataFrame) and not globals()["df_kp"].empty:
-            df_kp_tmp = globals()["df_kp"].copy()
-            df_kp_tmp["time_de"] = pd.to_datetime(df_kp_tmp["time"], errors="coerce")
-            df_kp_24 = df_kp_tmp[
-                (df_kp_tmp["time_de"] >= t_min_lb - pd.Timedelta(hours=3))
-                & (df_kp_tmp["time_de"] <= t_max_lb)
-            ].sort_values("time_de").copy()
+    # Kp (3h-Intervalle, Ortszeit) aus df_kp übernehmen und bis t_ende_lb fortführen
+    df_kp_plot = pd.DataFrame()
+    if "df_kp" in globals() and isinstance(globals()["df_kp"], pd.DataFrame) and not globals()["df_kp"].empty:
+        df_kp_tmp = globals()["df_kp"].copy()
+        df_kp_tmp["time_de"] = pd.to_datetime(df_kp_tmp["time"], errors="coerce")
+        df_kp_tmp = df_kp_tmp.dropna(subset=["time_de", "kp"]).sort_values("time_de")
+        df_kp_24 = df_kp_tmp[
+            (df_kp_tmp["time_de"] >= t_start_lb - pd.Timedelta(hours=3))
+            & (df_kp_tmp["time_de"] <= t_ende_lb)
+        ].copy()
+        if df_kp_24.empty and not df_kp_tmp.empty:
+            # Letzten bekannten Kp-Wert als Basis nehmen, falls im Fenster noch kein neuer Block steht
+            df_kp_24 = df_kp_tmp.tail(1).copy()
+        if not df_kp_24.empty:
+            letzter_kp_row = df_kp_24.tail(1).copy()
+            letzter_kp_row["time_de"] = t_ende_lb
+            df_kp_plot = pd.concat([df_kp_24, letzter_kp_row], ignore_index=True).sort_values("time_de")
 
+    if not df_bz_24.empty or not df_lb_hourly.empty:
         fig_lb, (ax_geomag, ax_bands) = plt.subplots(
             2, 1, figsize=(12.2, 6.8), dpi=150, sharex=True,
             gridspec_kw={"height_ratios": [1.0, 1.35]}
         )
 
         # Nacht-/Dämmerungs-Schattierung für Deutschland Mitte
-        tage_lb = sorted({t_min_lb.date(), t_max_lb.date()})
+        tage_lb = sorted({t_start_lb.date(), t_ende_lb.date()})
         lbl_nacht_lb = False
         for tag_i in tage_lb:
             sr_i, _, ss_i, _, _ = _berechne_sonnenzeiten_juliusruh(tag_i, lat=51.1, lon=10.4, hoehe_km=300.0)
             if sr_i is not None and ss_i is not None:
-                n1_s = max(datetime(tag_i.year, tag_i.month, tag_i.day), t_min_lb)
-                n1_e = min(sr_i, t_max_lb)
+                n1_s = max(datetime(tag_i.year, tag_i.month, tag_i.day), t_start_lb)
+                n1_e = min(sr_i, t_ende_lb)
                 if n1_s < n1_e:
                     ax_geomag.axvspan(n1_s, n1_e, color="#dbeafe", alpha=0.32, zorder=0)
                     ax_bands.axvspan(
@@ -3018,8 +3029,8 @@ try:
                     )
                     lbl_nacht_lb = True
 
-                n2_s = max(ss_i, t_min_lb)
-                n2_e = min(datetime(tag_i.year, tag_i.month, tag_i.day) + timedelta(days=1), t_max_lb)
+                n2_s = max(ss_i, t_start_lb)
+                n2_e = min(datetime(tag_i.year, tag_i.month, tag_i.day) + timedelta(days=1), t_ende_lb)
                 if n2_s < n2_e:
                     ax_geomag.axvspan(n2_s, n2_e, color="#dbeafe", alpha=0.32, zorder=0)
                     ax_bands.axvspan(
@@ -3046,12 +3057,12 @@ try:
         ax_geomag.spines["top"].set_visible(False)
 
         ax_kp_sub = ax_geomag.twinx()
-        if not df_kp_24.empty:
+        if not df_kp_plot.empty:
             ax_kp_sub.step(
-                df_kp_24["time_de"], df_kp_24["kp"], where="post",
+                df_kp_plot["time_de"], df_kp_plot["kp"], where="post",
                 color="#d97706", linewidth=2.0, label="Planetarer Kp (3h)"
             )
-            ax_kp_sub.scatter(df_kp_24["time_de"], df_kp_24["kp"], color="#d97706", s=24, zorder=4)
+            ax_kp_sub.scatter(df_kp_plot["time_de"].iloc[:-1], df_kp_plot["kp"].iloc[:-1], color="#d97706", s=24, zorder=4)
         ax_kp_sub.axhline(4.0, color="#f59e0b", linestyle=":", linewidth=0.9)
         ax_kp_sub.set_ylim(0, 9.5)
         ax_kp_sub.set_ylabel("Kp-Index [0–9]", fontsize=9.5, fontweight="bold", color="#b45309")
@@ -3062,19 +3073,22 @@ try:
         h2, l2 = ax_kp_sub.get_legend_handles_labels()
         ax_geomag.legend(h1 + h2, l1 + l2, loc="upper left", fontsize=7.8, ncol=3, framealpha=0.9)
         ax_geomag.set_title(
-            f"Korrelation Bz & Kp mit unteren Bändern (40m / 80m / 160m) – Letzte 24h (Stand: {t_max_lb.strftime('%d.%m.%Y %H:%M')} Uhr)",
+            f"Korrelation Bz & Kp mit unteren Bändern (40m / 80m / 160m) – Letzte 24h (Stand: {t_ende_lb.strftime('%d.%m.%Y %H:%M')} Uhr)",
             fontsize=11.8, fontweight="bold", pad=12, color="#1f4e78"
         )
 
         # Unten: 1h-Maximaldistanz für 40m, 80m, 160m
         lowband_styles = [
-            (7, "40m (7 MHz)",   "#2563eb", "o"),
-            (3, "80m (3,5 MHz)", "#7c3aed", "s"),
-            (1, "160m (1,8 MHz)","#0f766e", "^"),
+            (7, "40m (7 MHz)",    "#2563eb", "o"),
+            (3, "80m (3,5 MHz)",  "#7c3aed", "s"),
+            (1, "160m (1,8 MHz)", "#0f766e", "^"),
         ]
         max_stats_text = []
         for b_num, b_lbl, b_col, b_mk in lowband_styles:
-            sub_b = df_lb_hourly[df_lb_hourly["band"] == b_num].sort_values("time_mid")
+            sub_b = (
+                df_lb_hourly[df_lb_hourly["band"] == b_num].sort_values("time_mid")
+                if not df_lb_hourly.empty else pd.DataFrame()
+            )
             if not sub_b.empty:
                 ax_bands.plot(
                     sub_b["time_mid"], sub_b["max_km"],
@@ -3087,55 +3101,12 @@ try:
                 max_stats_text.append(f"<strong>{b_lbl.split()[0]}:</strong> –")
 
         y_max_lb = max(3500.0, float(df_lb_hourly["max_km"].max()) * 1.15) if not df_lb_hourly.empty else 3500.0
-        ax_bands.set_xlim(t_min_lb, t_max_lb)
+        ax_bands.set_xlim(t_start_lb, t_ende_lb)
         ax_bands.set_ylim(0, y_max_lb)
         ax_bands.set_ylabel("1h-Maximaldistanz ab DL [km]", fontsize=9.5, fontweight="bold", color="#1f4e78")
         ax_bands.set_xlabel("Ortszeit (MEZ / MESZ)", fontsize=9.5)
         ax_bands.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
-        ax_bands.xaxis.set_major_locator(mdates.HourLocator(interval=2))
-        ax_bands.tick_params(axis="x", rotation=30, labelsize=8.5)
-        ax_bands.grid(True, linestyle="--", alpha=0.35)
-        ax_bands.spines["top"].set_visible(False)
-        ax_bands.spines["right"].set_visible(False)
-        ax_bands.legend(loc="upper left", fontsize=8.3, framealpha=0.92)
-
-        fig_lb.text(
-            0.01, 0.01,
-            f"Quellen: NOAA SWPC (DSCOVR Bz), GFZ Potsdam (Kp) & {lb_quelle} (Senden aus DL – 1h-Maximaldistanz auf 40m/80m/160m)",
-            fontsize=7.8, color="#555555"
-        )
-        plt.tight_layout(rect=[0, 0.03, 1, 1])
-        plt.savefig("bz_kp_lowbands_24h.png")
-        plt.close(fig_lb)
-
-        bz_akt_str = f"{float(df_bz_24['bz'].tail(3).mean()):+.1f} nT" if not df_bz_24.empty else "–"
-        kp_max_str = f"{float(df_kp_24['kp'].max()):.1f}" if not df_kp_24.empty else "–"
-
-        bz_kp_lowbands_html = (
-            '<div id="bz-kp-lowbands" class="card">'
-            '<div class="card-head"><h2>Korrelation Bz / Kp mit unteren Bändern (40m / 80m / 160m – 24h)</h2><a href="#top">&uarr; Nach oben</a></div>'
-            + _info_details_html(
-                "Zweiteiliger 24h-Vergleich in Ortszeit (<code>Europe/Berlin</code>): oben das Magnetfeld Bz [nT] und der 3-stündige Kp-Index; unten die stündliche Maximaldistanz deutscher WSPR-Spots auf 40m, 80m und 160m vor schattierter Nacht-/Dämmerungszeit.",
-                f"DSCOVR (<code>solarwind_mag.json</code>), GFZ Potsdam (<code>gfz_since_1932.txt</code>) und WSPR-Daten für 40m/80m/160m aus <code>{lb_quelle}</code>.",
-                "Für die Bänder 40m (<code>band=7</code>), 80m (<code>band=3</code>) und 160m (<code>band=1</code>) wird je Stunde die größte gemeldete Distanz (<code>max_km</code>) ermittelt."
-            )
-            + '<div style="display:flex;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.8rem;">'
-            f'<div style="flex:1 1 190px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
-            f'<strong>Aktuelles Bz (L1):</strong> {bz_akt_str}</div>'
-            f'<div style="flex:1 1 190px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
-            f'<strong>24h-Max Kp:</strong> {kp_max_str}</div>'
-            f'<div style="flex:2 1 320px;background:#e8f1fb;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
-            f'<strong>24h-Max-Distanz ab DL:</strong> {" &bull; ".join(max_stats_text)}</div>'
-            '</div>'
-            '<img src="bz_kp_lowbands_24h.png" alt="Korrelation Bz und Kp mit 40m, 80m und 160m WSPR-Reichweite">'
-            '</div>'
-        )
-        print("24h-Korrelationsdiagramm Bz/Kp vs. 40m/80m/160m erstellt.")
-except Exception as e:
-    import traceback
-    print("Hinweis Bz/Kp vs. Lowbands (3j):", e)
-    traceback.print_exc()
-
+        ax_bands.xaxis.set_major_locator(mdates
 jetzt_de = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M Uhr (%Z)")
 
 info_box_eintraege = [
