@@ -3114,6 +3114,42 @@ info_box_liste_html = (
     '</div>'
 ) if info_box_eintraege else ""
 
+WEBSEITEN_VERSION = "v1.4.0"
+run_nr = os.environ.get("GITHUB_RUN_NUMBER")
+versions_label = f"{WEBSEITEN_VERSION} (Build #{run_nr})" if run_nr else WEBSEITEN_VERSION
+
+versions_box_html = (
+    '<details id="versions-changelog" class="card" style="padding:0.7rem 1rem;margin-bottom:1rem;">'
+    f'<summary style="cursor:pointer;font-weight:600;color:#1f4e78;">'
+    f'Webseiten-Version: {versions_label} &mdash; Stand: {jetzt_de}</summary>'
+    '<ul style="margin-top:0.65rem;margin-bottom:0;font-size:0.88rem;line-height:1.45;">'
+    '<li><strong>02.12.2026 (v1.4.0):</strong> 24h-Korrelation Bz/Kp mit unteren Bändern (40m / 80m / 160m) ergänzt'
+    '<ul>'
+    '<li>1h-Maximaldistanzen ab DL vor schattierter Nacht-/Dämmerungszeit</li>'
+    '<li>Kp-Verlauf bis zum Ende des 24h-Fensters fortgeführt</li>'
+    '</ul>'
+    '</li>'
+    '<li><strong>02.12.2026 (WSPR-Abrufe):</strong> Umstellung auf GET-Anfragen sowie Entfernung des fehleranfälligen 24h-Einmal-Downloads</li>'
+    '</ul>'
+    '</details>'
+)
+
+versions_box_html = (
+    '<details id="versions-changelog" class="card" style="padding:0.7rem 1rem;margin-bottom:1rem;">'
+    f'<summary style="cursor:pointer;font-weight:600;color:#1f4e78;">'
+    f'Webseiten-Version: {versions_label} &mdash; Stand: {jetzt_de}</summary>'
+    '<ul style="margin-top:0.65rem;margin-bottom:0;font-size:0.88rem;line-height:1.45;">'
+    '<li><strong>v1.4.0:</strong> 24h-Korrelation Bz/Kp mit unteren Bändern (40m / 80m / 160m) ergänzt'
+    '<ul>'
+    '<li>1h-Maximaldistanzen ab DL vor schattierter Nacht-/Dämmerungszeit</li>'
+    '<li>Kp-Verlauf bis zum Ende des 24h-Fensters fortgeführt</li>'
+    '</ul>'
+    '</li>'
+    '<li><strong>WSPR-Abrufe:</strong> Umstellung auf GET-Anfragen sowie Entfernung des fehleranfälligen 24h-Einmal-Downloads</li>'
+    '</ul>'
+    '</details>'
+)
+
 html_teile = [
     '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">',
     '<title>HF-Ausbreitung, Ionosphäre &amp; Weltraumwetter</title>',
@@ -3168,6 +3204,7 @@ html_teile = [
     '<a href="#k9la-stoerungen">K9LA Störtage</a>',
     '</nav>',
     globals().get("info_box_liste_html", ""),
+    globals().get("versions_box_html", ""),
     f'<div id="baender" class="band-grid">{band_karten_html}</div>',
     f'<div id="baender" class="band-grid">{band_karten_html}</div>',
     globals().get("ionosonden_block_html", ""),
