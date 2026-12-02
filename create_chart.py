@@ -3106,7 +3106,50 @@ try:
         ax_bands.set_ylabel("1h-Maximaldistanz ab DL [km]", fontsize=9.5, fontweight="bold", color="#1f4e78")
         ax_bands.set_xlabel("Ortszeit (MEZ / MESZ)", fontsize=9.5)
         ax_bands.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
-        ax_bands.xaxis.set_major_locator(mdates
+        ax_bands.xaxis.set_major_locator(mdates.HourLocator(interval=2))
+        ax_bands.tick_params(axis="x", rotation=30, labelsize=8.5)
+        ax_bands.grid(True, linestyle="--", alpha=0.35)
+        ax_bands.spines["top"].set_visible(False)
+        ax_bands.spines["right"].set_visible(False)
+        ax_bands.legend(loc="upper left", fontsize=8.3, framealpha=0.92)
+
+        fig_lb.text(
+            0.01, 0.01,
+            f"Quellen: NOAA SWPC (DSCOVR Bz), GFZ Potsdam (Kp) & WSPR ({lb_quelle}, Senden aus DL – 1h-Maximaldistanz auf 40m/80m/160m)",
+            fontsize=7.8, color="#555555"
+        )
+        plt.tight_layout(rect=[0, 0.03, 1, 1])
+        plt.savefig("bz_kp_lowbands_24h.png")
+        plt.close(fig_lb)
+
+        bz_akt_str = f"{float(df_bz_24['bz'].tail(3).mean()):+.1f} nT" if not df_bz_24.empty else "–"
+        kp_max_str = f"{float(df_kp_plot['kp'].max()):.1f}" if not df_kp_plot.empty else "–"
+
+        bz_kp_lowbands_html = (
+            '<div id="bz-kp-lowbands" class="card">'
+            '<div class="card-head"><h2>Korrelation Bz / Kp mit unteren Bändern (40m / 80m / 160m – 24h)</h2><a href="#top">&uarr; Nach oben</a></div>'
+            + _info_details_html(
+                "Zweiteiliger 24h-Vergleich in Ortszeit (<code>Europe/Berlin</code>): oben das Magnetfeld Bz [nT] und der 3-stündige Kp-Index; unten die stündliche Maximaldistanz deutscher WSPR-Spots auf 40m, 80m und 160m vor schattierter Nacht-/Dämmerungszeit.",
+                f"DSCOVR (<code>solarwind_mag.json</code>), GFZ Potsdam (<code>gfz_since_1932.txt</code>) und WSPR-Daten für 40m/80m/160m aus <code>{lb_quelle}</code>.",
+                "Für die Bänder 40m (<code>band=7</code>), 80m (<code>band=3</code>) und 160m (<code>band=1</code>) wird je Stunde die größte gemeldete Distanz (<code>max_km</code>) ermittelt."
+            )
+            + '<div style="display:flex;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.8rem;">'
+            f'<div style="flex:1 1 190px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
+            f'<strong>Aktuelles Bz (L1):</strong> {bz_akt_str}</div>'
+            f'<div style="flex:1 1 190px;background:#eef4fa;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
+            f'<strong>24h-Max Kp:</strong> {kp_max_str}</div>'
+            f'<div style="flex:2 1 320px;background:#e8f1fb;color:#1f4e78;padding:0.55rem 0.75rem;border-radius:6px;font-size:0.88rem;">'
+            f'<strong>24h-Max-Distanz ab DL:</strong> {" &bull; ".join(max_stats_text)}</div>'
+            '</div>'
+            '<img src="bz_kp_lowbands_24h.png" alt="Korrelation Bz und Kp mit 40m, 80m und 160m WSPR-Reichweite">'
+            '</div>'
+        )
+        print(f"24h-Korrelationsdiagramm Bz/Kp vs. 40m/80m/160m erstellt (Quellen: {lb_quelle}).")
+except Exception as e:
+    import traceback
+    print("Hinweis Bz/Kp vs. Lowbands (3j):", e)
+    traceback.print_exc()
+    
 jetzt_de = datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M Uhr (%Z)")
 
 info_box_eintraege = [
