@@ -547,7 +547,7 @@ with open("gfz_since_1932.txt", "r", encoding="latin1") as f_kp:
             y_str = teile.pop(0)
             m_str = teile.pop(0)
             d_str = teile.pop(0)
-            if y_str.isdigit() and int(y_str) >= 2026:
+            if y_str.isdigit() and int(y_str) >= 2025:
                 for _ in range(4):
                     teile.pop(0)
                 for idx_3h in range(8):
