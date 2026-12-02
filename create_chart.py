@@ -1837,7 +1837,7 @@ try:
                     sub_sb = (
                         sub_s[sub_s["band_label"] == b_lbl]
                         .sort_values(by="distance", ascending=False)
-                        .head(5)
+                        .head(20)
                     )
                     if sub_sb.empty:
                         continue
@@ -1892,7 +1892,7 @@ try:
 
             wspr_sektor_top5_html = (
                 '<div style="margin-top:1.1rem;">'
-                '<h3 style="margin:0 0 0.55rem 0;font-size:1rem;color:#1f4e78;">Weiteste 5 Verbindungen pro Band und Sektor (Senden aus DL, letzte 1h)</h3>'
+                '<h3 style="margin:0 0 0.55rem 0;font-size:1rem;color:#1f4e78;">Weiteste 20 Verbindungen pro Band und Sektor (Senden aus DL, letzte 1h)</h3>'
                 + ("".join(sektor_tabellen_html) if sektor_tabellen_html else "<p style='margin:0;font-size:0.85rem;color:#555;'>Keine Sektor-Daten vorhanden.</p>") +
                 '</div>'
             )
