@@ -15,7 +15,7 @@ from matplotlib.patches import Patch
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from datetime import timedelta
-
+wspr_24h_pfad = "wspr_dl_24h.json"
 
 def _info_details_html(sieht, herkunft, berechnung, titel="Beschreibung, Datenherkunft &amp; Berechnung"):
     return (
