@@ -3230,7 +3230,7 @@ html_teile = [
     + _info_details_html(
         'Täglicher Verlauf des solaren Radioflusses F10.7 [sfu] bei 2.800 MHz (10,7 cm Wellenlänge) über die letzten 30 Tage als Maß für die solare EUV-Ionisierung der F₂-Schicht.',
         'Tageswerte des BKG Geodätischen Observatoriums Wettzell (<code>clt_f107_nf_final.txt</code>), für die allerjüngsten Tage ergänzt durch GFZ Potsdam / Penticton (<code>gfz_since_1932.txt</code>).',
-        'Aus den Wettzell-Daten wird pro Tag bevorzugt der 12-Uhr-UTC-Stundenwert und sonst das Tagesmittel aller Stunden gebildet; anschließend wird das 30-Tage-Fenster ab dem letzten verfügbaren Datum geplottet.'
+        'Aus den Wettzell-Daten wird pro Tag bevorzugt der 12-Uhr-UTC-Stundenwert und sonst das Tagesmittel aller Stunden gebildet; anschließend wird das 30-Tage-Fenster ab dem letzten verfügbaren Datum geplottet.',
         'ToDo : Erklärungen'
     ) +
     '<img src="sfu_30tage.png" alt="Solar Flux F10.7 der letzten 30 Tage"></div>',
@@ -3238,7 +3238,7 @@ html_teile = [
     + _info_details_html(
         'Zwei gekoppelte 30-Tage-Zeitreihen: oben die tägliche internationale Sonnenfleckenzahl (SN), unten der tägliche geomagnetische Ap-Index als farbkodierte Balken (grün &lt; 15 ruhig, orange 15–29 unruhig, rot &ge; 30 Sturm).',
         'GFZ Potsdam / SILSO (<code>gfz_since_1932.txt</code>).',
-        'Aus der historischen Tagesreihe ab 1947 werden gültige Einträge (<code>SN &ge; 0</code>, <code>Ap &ge; 0</code>) gefiltert und die letzten 30 Tage bis zum jüngsten Datensatz dargestellt.'
+        'Aus der historischen Tagesreihe ab 1947 werden gültige Einträge (<code>SN &ge; 0</code>, <code>Ap &ge; 0</code>) gefiltert und die letzten 30 Tage bis zum jüngsten Datensatz dargestellt.',
         'ToDo : Erklärungen'
     ) +
     '<img src="weltraumwetter_30tage.png" alt="Sonnenfleckenzahl und Geomagnetischer Ap-Index der letzten 30 Tage"></div>',
@@ -3246,7 +3246,7 @@ html_teile = [
     + _info_details_html(
         'Hochaufgelöster Verlauf der geomagnetischen Unruhe über 30 Tage in 3-Stunden-Schritten (0–9), farbkodiert nach Aktivitätsstufe mit Schwellenlinien bei Kp 4 (unruhig), Kp 5 (G1-Sturm) und Kp 7 (G3-Sturm).',
         'GFZ Potsdam (<code>gfz_since_1932.txt</code>).',
-        'Aus den Tageszeilen werden jeweils alle acht 3-Stunden-Kp-Intervalle (00:00 bis 21:00 UTC) einzeln extrahiert, zeitlich sortiert und auf die letzten 30 Tage zugeschnitten.'
+        'Aus den Tageszeilen werden jeweils alle acht 3-Stunden-Kp-Intervalle (00:00 bis 21:00 UTC) einzeln extrahiert, zeitlich sortiert und auf die letzten 30 Tage zugeschnitten.',
         'ToDo : Erklärungen'
     ) +
     '<img src="kp_index_30tage.png" alt="Planetarer Kp-Index der letzten 30 Tage"></div>',
@@ -3254,7 +3254,7 @@ html_teile = [
     + _info_details_html(
         'Logarithmischer Verlauf des solaren Röntgenflusses (0,1–0,8 nm) über die letzten 7 Tage vor farblich hinterlegten Flare-Klassen (A/B, C, M, X) inkl. Markierung des 7-Tage-Maximums (Indikator für plötzliche Kurzwellen-Blackouts).',
         'NOAA SWPC GOES-Röntgendaten (<code>xrays_7d.json</code>).',
-        'Gefiltert auf den Energiekanal <code>0.1-0.8nm</code> mit positiven Flusswerten, sortiert nach UTC-Zeitstempel und auf einer logarithmischen Achse (10⁻⁸ bis 2·10⁻³ W/m²) dargestellt; die Flare-Klasse wird direkt aus dem Spitzenfluss abgeleitet.'
+        'Gefiltert auf den Energiekanal <code>0.1-0.8nm</code> mit positiven Flusswerten, sortiert nach UTC-Zeitstempel und auf einer logarithmischen Achse (10⁻⁸ bis 2·10⁻³ W/m²) dargestellt; die Flare-Klasse wird direkt aus dem Spitzenfluss abgeleitet.',
         'ToDo : Erklärungen'
     ) +
     '<img src="solar_flares_7tage.png" alt="Solar Flares und GOES Röntgenfluss der letzten 7 Tage"></div>',
@@ -3262,7 +3262,7 @@ html_teile = [
     + _info_details_html(
         'Zwei 24-Stunden-Verläufe in Ortszeit (<code>Europe/Berlin</code>): oben die Sonnenwind-Geschwindigkeit [km/s] mit Richtlinie bei 500 km/s, unten die Nord-Süd-Komponente Bz [nT] des interplanetaren Magnetfelds (grün = Nord, rot = Süd, Schwelle bei −7 nT).',
         'NOAA SWPC / DSCOVR-Satellit am Lagrange-Punkt L1 (<code>solarwind_plasma.json</code> und <code>solarwind_mag.json</code>).',
-        'Aktive Messpunkte mit gültigen Werten für <code>proton_speed</code> und <code>bz_gsm</code> werden in Ortszeit umgerechnet; die aktuellen Statusanzeigen bilden den Mittelwert der jeweils letzten drei Messwerte.'
+        'Aktive Messpunkte mit gültigen Werten für <code>proton_speed</code> und <code>bz_gsm</code> werden in Ortszeit umgerechnet; die aktuellen Statusanzeigen bilden den Mittelwert der jeweils letzten drei Messwerte.',
         'ToDo : Erklärungen'
     ) +
     '<img src="sonnenwind_24h.png" alt="DSCOVR Sonnenwind und Bz der letzten 24 Stunden"></div>',
@@ -3270,7 +3270,7 @@ html_teile = [
     + _info_details_html(
         'Dreiteilige Übersicht seit 01.01.2024: oben Tageswerte von F10.7 samt 27-Tage-Mittel (Sonnenrotation) und 81-Tage-Mittel (F10.7A), unten links Monatsdurchschnitte als Balken und unten rechts Jahres-Boxplots mit Median und Jahresmittel.',
         'Kombinierte Tagesreihe aus BKG Wettzell (<code>clt_f107_nf_final.txt</code>) und GFZ Potsdam (<code>gfz_since_1932.txt</code>).',
-        'Rollierende Mittelwerte über 27 Tage (<code>min_periods=10</code>) und 81 Tage (<code>min_periods=20</code>) sowie monatliche und jährliche Aggregationen der Tageswerte ab 2024.'
+        'Rollierende Mittelwerte über 27 Tage (<code>min_periods=10</code>) und 81 Tage (<code>min_periods=20</code>) sowie monatliche und jährliche Aggregationen der Tageswerte ab 2024.',
         'ToDo : Erklärungen'
     ) +
     '<img src="sfu_gesamt_auswertung.png" alt="Solar Flux F10.7 Gesamtauswertung seit 01.01.2024"></div>',
@@ -3278,7 +3278,7 @@ html_teile = [
     + _info_details_html(
         'Langzeitverlauf des Solar Flux Index F10.7 seit 1947 über acht Sonnenzyklen (Zyklus 18 bis 25) als 81-Tage-Mittel (F10.7A) und 365-Tage-Mittel zur Einordnung der aktuellen Zyklusstärke.',
         'GFZ Potsdam / DRAO Ottawa &amp; Penticton (<code>gfz_since_1932.txt</code>), zusammengeführt mit den Wettzell-Tageswerten.',
-        'Doppelte Tagesdaten werden gemittelt und anschließend zentriert über 81 Tage (<code>min_periods=30</code>) sowie 365 Tage (<code>min_periods=150</code>) geglättet.'
+        'Doppelte Tagesdaten werden gemittelt und anschließend zentriert über 81 Tage (<code>min_periods=30</code>) sowie 365 Tage (<code>min_periods=150</code>) geglättet.',
         'ToDo : Erklärungen'
     ) +
     '<img src="sfu_zyklen_1947.png" alt="Historischer Solar Flux F10.7 seit 1947"></div>',
@@ -3286,7 +3286,7 @@ html_teile = [
     + _info_details_html(
         'Überlagerter Vergleich von Sonnenzyklus 25 (ab Dez 2019) mit Zyklus 23 (ab Mai 1996) und Zyklus 24 (ab Dez 2008) über jeweils 96 Monate ab Zyklusminimum, inkl. Richtlinien für 15m (&ge; 95 sfu) und 10m (&ge; 130 sfu).',
         'Monatsmittel aus GFZ Potsdam und BKG Wettzell, Methodik nach Carl Luetzelschwab (K9LA).',
-        'Tageswerte werden zu Monatsmitteln zusammengefasst und mit einem zentrierten 13-Monats-Mittel (<code>window=13, min_periods=7, center=True</code>) geglättet; die x-Achse zählt die Monate seit dem jeweiligen Zyklusbeginn.'
+        'Tageswerte werden zu Monatsmitteln zusammengefasst und mit einem zentrierten 13-Monats-Mittel (<code>window=13, min_periods=7, center=True</code>) geglättet; die x-Achse zählt die Monate seit dem jeweiligen Zyklusbeginn.',
         'ToDo : Erklärungen'
     ) +
     '<img src="k9la_zyklus_vergleich.png" alt="K9LA Zyklusvergleich"></div>',
@@ -3294,7 +3294,7 @@ html_teile = [
     + _info_details_html(
         'Gegenüberstellung von geglättetem Solar Flux (13-Monats-Mittel, linke Achse) und der monatlichen Anzahl geomagnetisch gestörter Tage (<code>Ap &ge; 15</code>, rechte Achse) im Verlauf von Sonnenzyklus 25.',
         'F10.7-Reihe von Zyklus 25 (GFZ / Wettzell) und tägliche Ap-Werte ab Dezember 2019 aus <code>gfz_since_1932.txt</code> (GFZ Potsdam).',
-        'Pro Kalendermonat wird gezählt, an wie vielen Tagen <code>Ap &ge; 15</code> auftrat, und zusammen mit dem 13-Monats-Mittel von F10.7 aufgetragen (macht u. a. koronale Hochgeschwindigkeitsströme in der abklingenden Zyklusphase sichtbar).'
+        'Pro Kalendermonat wird gezählt, an wie vielen Tagen <code>Ap &ge; 15</code> auftrat, und zusammen mit dem 13-Monats-Mittel von F10.7 aufgetragen (macht u. a. koronale Hochgeschwindigkeitsströme in der abklingenden Zyklusphase sichtbar).',
         'ToDo : Erklärungen'
     ) +
     '<img src="k9la_zyklus_stoerungen.png" alt="K9LA Zyklus 25 und Störtage"></div>',
