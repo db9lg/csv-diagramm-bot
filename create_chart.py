@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 from datetime import timedelta
 wspr_24h_pfad = "wspr_dl_24h.json"
 
-def _info_details_html(sieht, herkunft, berechnung, titel="Beschreibung, Datenherkunft &amp; Berechnung"):
+def _info_details_html(sieht, herkunft, berechnung, erklärung, titel="Beschreibung, Datenherkunft &amp; Berechnung; Erklärung"):
     return (
         '<details class="diagramm-info">'
         f'<summary>{titel}</summary>'
@@ -25,6 +25,7 @@ def _info_details_html(sieht, herkunft, berechnung, titel="Beschreibung, Datenhe
         f'<p><strong>Was man sieht:</strong> {sieht}</p>'
         f'<p><strong>Datenherkunft:</strong> {herkunft}</p>'
         f'<p><strong>Berechnung:</strong> {berechnung}</p>'
+        f'<p><strong>Erklärungen:</strong> {erklärung}</p>'
         '</div></details>'
     )
 
