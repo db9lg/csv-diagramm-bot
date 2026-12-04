@@ -2044,7 +2044,7 @@ try:
                         + _info_details_html(
                             "Weltkarte mit den geografischen Empfangsorten deutscher WSPR-Aussendungen der letzten Stunde, farblich nach Band und verbunden mit Deutschland (10,4°E, 51,1°N).",
                             f"1h-WSPR-Daten aus <code>{wspr_quelle_hinweis}</code> sowie Natural-Earth- oder schematische Umrisse.",
-                            "Filterung gültiger Koordinaten (ohne 0°/0°) und Darstellung der Verbindungslinien bei Längengradabstand unter 160°."
+                            "Filterung gültiger Koordinaten (ohne 0°/0°) und Darstellung der Verbindungslinien bei Längengradabstand unter 160°.",
                             "ToDo : Erklärungen"
                         )
                         + f'<p style="margin-top:0;margin-bottom:0.8rem;font-size:0.88rem;color:#555;">'
