@@ -1945,7 +1945,7 @@ try:
                 + _info_details_html(
                     "Polardiagramm mit zwölf 30°-Richtungssektoren (0° = Nordsektor 345°–15°, im Uhrzeigersinn) und 500-km-Entfernungsringen bis 4.000 km sowie ausklappbaren Tabellen der weitesten Verbindungen pro Band und Sektor.",
                     f"WSPR-Empfangsberichte der letzten Stunde aus <code>{wspr_quelle_hinweis}</code> für deutsche Sender (<code>DA</code>–<code>DR</code> im Bereich 47,2°–55,1°N, 5,8°–15,1°E).",
-                    f"Spots werden auf Bänder gemappt und für das Rad auf Distanzen unter 4.000 km gefiltert; die Tabellen sortieren je Band und Sektor nach Distanz (Top {TOP_N_PRO_BAND_SEKTOR})."
+                    f"Spots werden auf Bänder gemappt und für das Rad auf Distanzen unter 4.000 km gefiltert; die Tabellen sortieren je Band und Sektor nach Distanz (Top {TOP_N_PRO_BAND_SEKTOR}).",
                     "ToDo : Erklärungen"
                 ) +
                 f'<p style="margin-top:0;margin-bottom:0.8rem;font-size:0.88rem;color:#555;">'
@@ -3086,7 +3086,7 @@ try:
             + _info_details_html(
                 "Zweiteiliger 24h-Vergleich in Ortszeit (<code>Europe/Berlin</code>): oben das Magnetfeld Bz [nT] und der 3-stündige Kp-Index; unten die stündliche Maximaldistanz deutscher WSPR-Spots auf 40m, 80m und 160m vor schattierter Nacht-/Dämmerungszeit.",
                 f"DSCOVR (<code>solarwind_mag.json</code>), GFZ Potsdam (<code>gfz_since_1932.txt</code>) und WSPR-Daten für 40m/80m/160m aus <code>{lb_quelle}</code>.",
-                "Für die Bänder 40m (<code>band=7</code>), 80m (<code>band=3</code>) und 160m (<code>band=1</code>) wird je Stunde die größte gemeldete Distanz (<code>max_km</code>) ermittelt."
+                "Für die Bänder 40m (<code>band=7</code>), 80m (<code>band=3</code>) und 160m (<code>band=1</code>) wird je Stunde die größte gemeldete Distanz (<code>max_km</code>) ermittelt.",
                 "ToDo : Erklärungen"
             )
             + '<div style="display:flex;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.8rem;">'
