@@ -1533,7 +1533,7 @@ try:
             + _info_details_html(
                 "Tabellarische Übersicht für 10m bis 40m mit Bandstatus, geschätzter Toter Zone (Skip-Distanz) und erreichbaren Zielregionen ab Deutschland.",
                 "Aktuelle Messwerte der mitteleuropäischen Ionosonden Juliusruh (JR055), Průhonice (PQ052), Dourbes (DB049) und Chilton (RL052) aus <code>ionosonden.json</code>.",
-                "Aus den Mittelwerten von f₀F₂ uDo : Erklärungennd MUF(3000) wird der M-Faktor (<code>MUF / f₀F₂</code>) sowie die effektive F₂-Reflexionshöhe (<code>1490 / M − 176 km</code>) bestimmt. Liegt die Bandfrequenz unter f₀F₂, besteht keine Tote Zone (NVIS); zwischen f₀F₂ und 1,05 × MUF ergibt sich die Skip-Distanz aus dem Sekansgesetz (<code>2 · h_F2 · tan(arccos(f₀F₂ / f))</code>)."
+                "Aus den Mittelwerten von f₀F₂ uDo : Erklärungennd MUF(3000) wird der M-Faktor (<code>MUF / f₀F₂</code>) sowie die effektive F₂-Reflexionshöhe (<code>1490 / M − 176 km</code>) bestimmt. Liegt die Bandfrequenz unter f₀F₂, besteht keine Tote Zone (NVIS); zwischen f₀F₂ und 1,05 × MUF ergibt sich die Skip-Distanz aus dem Sekansgesetz (<code>2 · h_F2 · tan(arccos(f₀F₂ / f))</code>).",
                 "ToDo : Erklärungen"
             ) +
             f'<p style="margin-top:0;margin-bottom:0.8rem;font-size:0.88rem;color:#555;">'
