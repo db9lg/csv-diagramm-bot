@@ -3216,7 +3216,6 @@ html_teile = [
     globals().get("info_box_liste_html", ""),
     globals().get("versions_box_html", ""),
     f'<div id="baender" class="band-grid">{band_karten_html}</div>',
-    f'<div id="baender" class="band-grid">{band_karten_html}</div>',
     globals().get("ionosonden_block_html", ""),
     globals().get("skip_rechner_html", ""),
     globals().get("wspr_radar_html", ""),
