@@ -7,9 +7,9 @@
 ## hour - Reference time, time of day hours (UTC)
 ## frequency - center frequency [MHz]
 ## sfu - Solar energy flux density determined by the situation service at hourly intervals [sfu]
-## square_distance_sun - Square of the distance to the sun [AU²]
-## central_meridian_sun - Central meridian of the sun [°]
-## carrington_longitude - Carrington longitude [°] 
+## square_distance_sun - Square of the distance to the sun [AUï¿½]
+## central_meridian_sun - Central meridian of the sun [ï¿½]
+## carrington_longitude - Carrington longitude [ï¿½] 
 ## carrington_cycle - Carrington cycle, approx.
 ## sigma - Standard deviation of the determined solar flux [sfu]
 ## minute_val_included - Number of minute values included in the determination of the hourly value
