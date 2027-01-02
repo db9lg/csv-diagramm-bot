@@ -18,15 +18,38 @@ jobs:
 
       - name: CSV-Datei herunterladen
         run: |
+          set -u
           git fetch --no-tags --depth=1 origin +refs/heads/gh-pages:refs/remotes/origin/gh-pages || true
           git show origin/gh-pages:ionosonden_verlauf.csv > ionosonden_verlauf.csv || echo "time,station,muf,fof2" > ionosonden_verlauf.csv
           git show origin/gh-pages:gfz_since_1932.txt > gfz_since_1932.txt || touch gfz_since_1932.txt
-          curl -fSL --max-time 25 "https://wesis.bkg.bund.de/clt_f107_nf_final.txt" -o clt_f107_nf_final.txt
-          curl -fSL --max-time 25 "https://kp.gfz.de/app/files/Kp_ap_Ap_SN_F107_since_1932.txt" -o gfz_since_1932.txt
-          curl -fSL --max-time 25 "https://prop.kc2g.com/api/stations.json" -o ionosonden.json
-          curl -fSL --max-time 25 "https://services.swpc.noaa.gov""/json/goes/primary/xrays-7-day.json" -o xrays_7d.json
-          curl -fSL --max-time 20 "https://services.swpc.noaa.gov""/json/rtsw/rtsw_wind_1m.json" -o solarwind_plasma.json || echo "[]" > solarwind_plasma.json
-          curl -fSL --max-time 20 "https://services.swpc.noaa.gov""/json/rtsw/rtsw_mag_1m.json" -o solarwind_mag.json || echo "[]" > solarwind_mag.json
+
+          download_with_fallback() {
+            local url="$1"
+            local out="$2"
+            local fallback_cmd="$3"
+            local tmp="${out}.tmp"
+
+            if curl -fsSL --connect-timeout 20 --max-time 60 --retry 3 --retry-delay 5 --retry-all-errors "$url" -o "$tmp" && [ -s "$tmp" ]; then
+              mv "$tmp" "$out"
+            else
+              rm -f "$tmp"
+              echo "WARN: Download fehlgeschlagen für $url -> Fallback für $out"
+              if [ -n "$fallback_cmd" ]; then
+                eval "$fallback_cmd"
+              elif [ -s "$out" ]; then
+                echo "INFO: Behalte vorherige Version von $out"
+              else
+                return 1
+              fi
+            fi
+          }
+
+          download_with_fallback "https://wesis.bkg.bund.de/clt_f107_nf_final.txt" "clt_f107_nf_final.txt" ""
+          download_with_fallback "https://kp.gfz.de/app/files/Kp_ap_Ap_SN_F107_since_1932.txt" "gfz_since_1932.txt" ""
+          download_with_fallback "https://prop.kc2g.com/api/stations.json" "ionosonden.json" ""
+          download_with_fallback "https://services.swpc.noaa.gov/json/goes/primary/xrays-7-day.json" "xrays_7d.json" ""
+          download_with_fallback "https://services.swpc.noaa.gov/json/rtsw/rtsw_wind_1m.json" "solarwind_plasma.json" "echo '[]' > solarwind_plasma.json"
+          download_with_fallback "https://services.swpc.noaa.gov/json/rtsw/rtsw_mag_1m.json" "solarwind_mag.json" "echo '[]' > solarwind_mag.json"
           
       - name: Python einrichten
         uses: actions/setup-python@v5
